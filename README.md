@@ -6,8 +6,8 @@ A centralized roaming Wi-Fi billing and VPN platform.
 
 ## Technology
 
-- Python
-- FastAPI
+- Rust (core API — Axum + SQLx)
+- Go (edge/network agent)
 - FreeRADIUS
 - WireGuard
 - MikroTik
