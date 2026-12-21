@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1400" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="1400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#172554" />
+    </linearGradient>
+    <radialGradient id="glow1" cx="50%" cy="45%" r="50%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35" />
+      <stop offset="60%" stop-color="#3156c8" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow2" cx="30%" cy="75%" r="40%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#3156c8" stop-opacity="0.15" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="1400" fill="url(#bg)" />
+  <rect width="1200" height="1400" fill="url(#glow1)" />
+  <rect width="1200" height="1400" fill="url(#glow2)" />
+
+  <!-- Subtle grid -->
+  <g stroke="#334155" stroke-width="1" stroke-opacity="0.25">
+    <path d="M0 200 H1200 M0 400 H1200 M0 600 H1200 M0 800 H1200 M0 1000 H1200 M0 1200 H1200" />
+    <path d="M200 0 V1400 M400 0 V1400 M600 0 V1400 M800 0 V1400 M1000 0 V1400" />
+  </g>
+
+  <!-- Signal rings -->
+  <g stroke="#60a5fa" stroke-opacity="0.18" stroke-width="1.5">
+    <circle cx="600" cy="650" r="140" />
+    <circle cx="600" cy="650" r="240" stroke-dasharray="8 8" />
+    <circle cx="600" cy="650" r="350" />
+    <circle cx="600" cy="650" r="470" stroke-dasharray="4 10" />
+  </g>
+
+  <!-- Network connections -->
+  <g stroke="url(#lineGrad)" stroke-width="2">
+    <line x1="600" y1="650" x2="320" y2="420" />
+    <line x1="600" y1="650" x2="880" y2="400" />
+    <line x1="600" y1="650" x2="920" y2="760" />
+    <line x1="600" y1="650" x2="340" y2="900" />
+    <line x1="600" y1="650" x2="600" y2="260" />
+    <line x1="600" y1="650" x2="640" y2="1040" />
+    <line x1="320" y1="420" x2="600" y2="260" />
+    <line x1="880" y1="400" x2="600" y2="260" />
+    <line x1="340" y1="900" x2="640" y2="1040" />
+    <line x1="920" y1="760" x2="640" y2="1040" />
+  </g>
+
+  <!-- Nodes -->
+  <g>
+    <circle cx="600" cy="650" r="18" fill="#3b82f6" />
+    <circle cx="600" cy="650" r="9" fill="#e0f2fe" />
+
+    <circle cx="320" cy="420" r="10" fill="#60a5fa" />
+    <circle cx="880" cy="400" r="10" fill="#60a5fa" />
+    <circle cx="920" cy="760" r="12" fill="#3b82f6" />
+    <circle cx="340" cy="900" r="11" fill="#60a5fa" />
+    <circle cx="600" cy="260" r="9" fill="#93c5fd" />
+    <circle cx="640" cy="1040" r="10" fill="#93c5fd" />
+  </g>
+</svg>
