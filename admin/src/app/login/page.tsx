@@ -5,18 +5,80 @@ import Link from "next/link";
 import { ArrowLeft, Wifi } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 
 export default function LoginPage() {
   const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
-  return <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-10"><div className="w-full max-w-[410px]">
-    <Button variant="ghost" size="sm" className="mb-5" render={<Link href="/dashboard" />}><ArrowLeft />Back to console</Button>
-    <Card>
-      <CardHeader><div className="mb-2 flex items-center gap-2.5"><span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground"><Wifi className="size-4" /></span><span><b className="block text-sm font-bold tracking-tight">roamnet</b><small className="block text-[10px] font-medium uppercase tracking-[.15em] text-muted-foreground">Control plane</small></span></div><CardTitle>{clerkConfigured ? "Operator sign in" : "Operator access"}</CardTitle><CardDescription>{clerkConfigured ? "Continue to your RoamNet workspace." : "Open the control plane with local operator access."}</CardDescription></CardHeader>
-      <Separator />
-      <CardContent className="pt-5">{clerkConfigured ? <SignIn routing="hash" /> : <><Alert className="border-amber-300/70 bg-amber-50/70"><AlertTitle>Authentication disabled</AlertTitle><AlertDescription className="mt-1 text-xs leading-relaxed">Configure <code className="font-mono">NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and <code className="font-mono">CLERK_SECRET_KEY</code> to enable protected operator sign-in.</AlertDescription></Alert><Button className="mt-5 w-full" render={<Link href="/dashboard" />}>Continue to console</Button></>}</CardContent>
-    </Card>
-    <p className="mt-4 text-center text-xs text-muted-foreground">RoamNet Control Plane · Private network operations</p>
-  </div></main>;
+
+  return (
+    <main className="grid min-h-svh lg:grid-cols-2">
+      <section className="flex flex-col p-6 md:p-10">
+        <div className="flex items-center justify-between">
+          <Link href="/dashboard" className="flex items-center gap-2 text-sm font-semibold">
+            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Wifi className="size-4" />
+            </span>
+            <span>roamnet</span>
+          </Link>
+          <Button variant="ghost" size="sm" render={<Link href="/dashboard" />}>
+            <ArrowLeft /> Back to console
+          </Button>
+        </div>
+
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="w-full max-w-sm">
+            <div className="mb-6 text-center">
+              <h1 className="text-2xl font-bold tracking-tight">
+                {clerkConfigured ? "Sign in to RoamNet" : "Operator access"}
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {clerkConfigured
+                  ? "Access the network operations control plane."
+                  : "Configure Clerk to enable protected operator sign-in."}
+              </p>
+            </div>
+
+            {clerkConfigured ? (
+              <div className="flex justify-center [&_[data-localization-key]]:text-sm">
+                <SignIn path="/login" routing="path" />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <Alert>
+                  <AlertTitle>Authentication configuration required</AlertTitle>
+                  <AlertDescription>
+                    Set <code>NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and Clerk development keys to enable sign-in.
+                  </AlertDescription>
+                </Alert>
+                <Button className="w-full" render={<Link href="/dashboard" />}>
+                  Continue to console
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <p className="text-center text-xs text-muted-foreground">
+          RoamNet Control Plane · Private network operations
+        </p>
+      </section>
+
+      <aside className="relative hidden overflow-hidden bg-muted lg:block">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,var(--accent),transparent_32%),radial-gradient(circle_at_80%_80%,var(--primary),transparent_28%)] opacity-45" />
+        <div className="absolute inset-0 flex items-center justify-center p-12">
+          <div className="max-w-md rounded-2xl border bg-card/85 p-8 shadow-xl backdrop-blur">
+            <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
+              Network operations
+            </p>
+            <h2 className="mt-4 text-3xl font-semibold tracking-tight">
+              Billing, access, and routers in one control plane.
+            </h2>
+            <p className="mt-4 text-sm leading-6 text-muted-foreground">
+              Monitor RoamNet sessions, provision network access, manage vouchers,
+              and keep MikroTik sites healthy.
+            </p>
+          </div>
+        </div>
+      </aside>
+    </main>
+  );
 }
