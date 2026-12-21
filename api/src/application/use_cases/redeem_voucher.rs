@@ -37,14 +37,7 @@ impl RedeemVoucher {
         clock: Arc<dyn Clock>,
         events: Arc<dyn EventPublisher>,
     ) -> Self {
-        Self {
-            vouchers,
-            plans,
-            subscriptions,
-            ids,
-            clock,
-            events,
-        }
+        Self { vouchers, plans, subscriptions, ids, clock, events }
     }
 
     pub async fn execute(
@@ -62,7 +55,6 @@ impl RedeemVoucher {
             .await?
             .ok_or_else(|| DomainError::VoucherNotFound(code.as_str().to_string()))?;
 
-        // Idempotency: if this exact user already redeemed it, return the existing subscription.
         if voucher.is_redeemed() {
             if voucher.redeemed_by() == Some(cmd.user_id.as_str()) {
                 if let Some(existing) = self
@@ -73,22 +65,18 @@ impl RedeemVoucher {
                     return Ok(existing.id().clone());
                 }
             } else {
-                return Err(DomainError::VoucherAlreadyRedeemed(
-                    code.as_str().to_string(),
-                ));
+                return Err(DomainError::VoucherAlreadyRedeemed(code.as_str().to_string()));
             }
         }
 
         let now = self.clock.now();
-        let redeemable = CanRedeemVoucher::new(now);
-        if !redeemable.is_satisfied_by(&voucher) {
+        if !CanRedeemVoucher::new(now).is_satisfied_by(&voucher) {
             if voucher.expires_at().is_some_and(|expiry| now >= expiry) {
                 return Err(DomainError::VoucherExpired(code.as_str().to_string()));
             }
             return Err(DomainError::VoucherAlreadyRedeemed(code.as_str().to_string()));
         }
 
-        // Guard against duplicate subscription creation before mutating external state.
         if let Some(existing) = self
             .subscriptions
             .find_by_user_and_plan(&cmd.user_id, voucher.plan_id())

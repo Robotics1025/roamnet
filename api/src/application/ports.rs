@@ -60,6 +60,20 @@ pub trait SubscriptionIdGenerator: Send + Sync {
     fn generate(&self) -> SubscriptionId;
 }
 
+/// Outbound port for RADIUS ACL provisioning.
+#[async_trait]
+pub trait RadiusProvisioner: Send + Sync {
+    async fn provision(&self, user_id: &UserId, subscription_id: &str) -> Result<(), DomainError>;
+    async fn deprovision(&self, subscription_id: &str) -> Result<(), DomainError>;
+}
+
+/// Outbound port for WireGuard peer provisioning.
+#[async_trait]
+pub trait VpnProvisioner: Send + Sync {
+    async fn provision(&self, user_id: &UserId) -> Result<String, DomainError>;
+    async fn deprovision(&self, peer_id: &str) -> Result<(), DomainError>;
+}
+
 /// Null object for tests and local development.
 pub struct NoOpEventPublisher;
 
