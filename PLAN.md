@@ -3,7 +3,12 @@
 **Buy once. Connect anywhere.**
 
 A centralized roaming Wi-Fi billing and VPN platform, designed with Clean Architecture,
-Domain-Driven Design building blocks, and explicit, testable design patterns.
+Domain-Driven Design building blocks, and Test-Driven Development (TDD) throughout.
+
+**Design goals:**
+- Domain models make illegal states unrepresentable (DDD aggregates & value objects).
+- Every use case is testable in isolation without DB/network (TDD cycle: red-green-refactor).
+- Ports & adapters let swap implementations without changing business rules.
 
 ---
 
@@ -41,6 +46,13 @@ Domain-Driven Design building blocks, and explicit, testable design patterns.
 7. **Fail loudly, recover explicitly** — typed errors (`Result<T, DomainError>`), no `unwrap()` in
    request paths, retry/circuit-breaker only at outer adapters.
 8. **Architecture is testable** — domain and use cases run in memory without DB, network, or clock.
+9. **TDD cycle** — every use case and domain invariant has an associated unit test; the
+   `cargo test` / `go test` suite is the first citizen of development; no `unwrap()` in
+   request paths; domain invariants are verified before integration.
+10. **DDD bounded contexts** — each context (Identity & Access, Billing, Network Provisioning,
+    Usage & Accounting, Administration, Edge Management) owns its ubiquitous language and
+    data model; cross-context communication goes through application ports and translated
+    DTOs, never shared ORM structs or direct table access.
 
 ---
 
@@ -401,31 +413,52 @@ No foreign keys across bounded contexts where ownership differs; use IDs and eve
 
 ---
 
-## 15. Testing strategy
+## 15. Testing strategy (TDD-driven)
 
-1. **Domain unit tests** — aggregates, value objects, policies; no I/O.
+> **TDD is the default development mode:** write a failing test first (red), make it pass
+> (green), then refactor. The test suite is the primary specification of expected behavior.
+
+1. **Domain unit tests** — aggregates, value objects, policies; no I/O. These are written
+   first to lock down invariants (e.g., `Email::new` rejects invalid values, `Voucher` cannot
+   be redeemed twice). `cargo test` and `go test` must pass before a commit is considered
+   ready.
 2. **Use-case tests** — inject in-memory repositories/fakes; verify events and error paths.
+   Each use case (`RegisterUser`, `RedeemVoucher`, `ProvisionNetworkAccess`, etc.) has
+   at least one test that exercises the happy path and error cases.
 3. **Contract tests** — the same port contract run against fake and real adapters (Postgres,
-   FreeRADIUS, RouterOS).
+   FreeRADIUS, RouterOS). This is the fake-versus-real verification that the architecture
+   boundaries are correctly implemented.
 4. **Architecture fitness test** (`tests/architecture.rs`) — fails if `domain/` imports
    `sqlx|axum|tokio|reqwest` or if `application/` imports `infrastructure|interfaces`.
-5. **HTTP integration tests** — spin Axum with in-memory adapters.
-6. **E2E lab tests** — use `infra/mikrotik-lab/` to verify real hotspot user creation, RADIUS auth,
-   queue changes, and WireGuard provisioning against the isolated CHR.
-7. **Mutation checks for critical invariants** — voucher double-redeem, expired plan, wrong role.
+   This enforces the inward-only dependency rule as a compile-time check.
+5. **HTTP integration tests** — spin Axum with in-memory adapters. These test the HTTP
+   layer end-to-end without a database.
+6. **E2E lab tests** — use `infra/mikrotik-lab/` to verify real hotspot user creation, RADIUS
+   auth, queue changes, and WireGuard provisioning against the isolated CHR. These are
+   run against the lab network `10.99.0.0/16` only.
+7. **Mutation checks for critical invariants** — voucher double-redeem, expired plan, wrong
+   role. These ensure that the tests actually catch boundary violations.
 
 ---
 
-## 16. Phases (architecture-first)
+## 16. Phases (architecture-first, TDD-enabled)
+
+> **TDD is embedded in every phase:** each phase begins with a failing test (red), the feature
+> is implemented to pass the test (green), and the code is refactored while tests remain green.
+> The test suite gates every commit.
 
 1. **Foundation** — Cargo workspace, layer skeleton, ports, error model, config, `main.rs`
-   composition root, architecture fitness test, SQLx migrations.
+   composition root, architecture fitness test, SQLx migrations. **TDD: add in-memory repo
+   tests and architecture fitness test first; they must pass before any adapter is written.**
 2. **Identity & Access** — `User` aggregate, Argon2/JWT adapters, register/authenticate use cases,
-   HTTP auth DTOs and middleware.
+   HTTP auth DTOs and middleware. **TDD: write `RegisterUser` and `Authenticate` tests before
+   implementing the use cases; use in-memory fakes for repo/publisher.**
 3. **Billing** — plans, subscriptions, vouchers, payments; repositories and use cases; idempotent
-   redemption.
+   redemption. **TDD: voucher redemption invariants tested first; `RedeemVoucher` idempotency
+   verified before any SQL adapter.**
 4. **Network integration** — FreeRADIUS ACL adapter, WireGuard adapter, agent client, provisioning
-   saga with outbox and compensations; Go agent skeleton with RouterOS ACL.
+   saga with outbox and compensations; Go agent skeleton with RouterOS ACL. **TDD: saga
+   compensation tests and agent heartbeat tests written before RouterOS/FreeRADIUS adapters.**
 5. **Clients** — React admin and Flutter app consuming the HTTP API only (no direct DB/RADIUS).
 6. **Hardening** — RBAC, audit, rate limiting, circuit breakers, observability, load tests, CI/CD,
    backup/restore runbooks.
