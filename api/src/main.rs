@@ -7,11 +7,16 @@ mod interfaces;
 
 use std::sync::Arc;
 
-use application::ports::{UseCases, UserRepository};
+use application::ports::{
+    PlanRepository, SubscriptionRepository, UseCases, UserRepository, VoucherRepository,
+};
 use application::use_cases::list_users::ListUsers;
+use application::use_cases::redeem_voucher::RedeemVoucher;
 use application::use_cases::register_user::RegisterUser;
 use infrastructure::adapters::in_memory::{
-    InMemoryUserRepository, RecordingEventPublisher, SequentialIdGenerator,
+    InMemoryPlanRepository, InMemorySubscriptionRepository, InMemoryUserRepository,
+    InMemoryVoucherRepository, RecordingEventPublisher, SequentialIdGenerator,
+    SequentialSubscriptionIdGenerator, SystemClock,
 };
 use interfaces::http::{build_router, AppState};
 
@@ -24,10 +29,23 @@ async fn main() {
     let ids = Arc::new(SequentialIdGenerator::default());
     let events = Arc::new(RecordingEventPublisher::default());
 
+    let vouchers: Arc<dyn VoucherRepository> = Arc::new(InMemoryVoucherRepository::default());
+    let plans: Arc<dyn PlanRepository> = Arc::new(InMemoryPlanRepository::default());
+    let subscriptions: Arc<dyn SubscriptionRepository> =
+        Arc::new(InMemorySubscriptionRepository::default());
+
     let state = Arc::new(AppState {
         use_cases: UseCases {
-            register_user: Arc::new(RegisterUser::new(users.clone(), ids, events)),
+            register_user: Arc::new(RegisterUser::new(users.clone(), ids, events.clone())),
             list_users: Arc::new(ListUsers::new(users)),
+            redeem_voucher: Arc::new(RedeemVoucher::new(
+                vouchers,
+                plans,
+                subscriptions,
+                Arc::new(SequentialSubscriptionIdGenerator::default()),
+                Arc::new(SystemClock),
+                events,
+            )),
         },
     });
 

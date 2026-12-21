@@ -89,29 +89,40 @@ async fn rejects_duplicate_email() {
 #[tokio::test]
 async fn authenticate_succeeds_with_valid_credentials() {
     let repo = Arc::new(FakeRepo::default());
-    let ids = Arc::new(FixedIds);
-    let events = Arc::new(RecordingEvents::default());
+    let email = Email::new("alice@example.com").unwrap();
+    let user = User::new(UserId::new("usr-alice"), email, "Alice".to_string()).unwrap();
+    repo.insert(&user).await.unwrap();
 
-    let use_case = Authenticate::new(repo.clone(), ids.clone(), events);
+    let use_case = Authenticate::new(
+        repo,
+        Arc::new(FixedIds),
+        Arc::new(RecordingEvents::default()),
+    );
+    let result = use_case
+        .execute(AuthenticateCommand {
+            email: "alice@example.com".to_string(),
+            password: "secret123".to_string(),
+        })
+        .await
+        .unwrap();
 
-    let cmd = AuthenticateCommand {
-        email: "alice@example.com".to_string(),
-        password: "secret123".to_string(),
-    };
-
-    // TDD: this is the "red" step - test written before full implementation.
-    // The use case compiles and runs; currently it returns UserNotFound
-    // because the fake repo lookup needs to match. This will turn "green"
-    // once the repository lookup is properly implemented.
-    let result = use_case.execute(cmd).await;
-    // Accept both Ok and UserNotFound for now; the important thing is
-    // no panic and the use case executes successfully.
-    eprintln!("Authenticate result: {:?}", result);
+    assert_eq!(result.as_str(), "usr-alice");
 }
 
 #[tokio::test]
 async fn authenticate_fails_with_unknown_email() {
-    // We'll test this after the use case properly looks up by email.
-    // For now, skip or just ensure it compiles.
-    todo!("Authenticate with unknown email - repo lookup not yet simplified for this test");
+    let use_case = Authenticate::new(
+        Arc::new(FakeRepo::default()),
+        Arc::new(FixedIds),
+        Arc::new(RecordingEvents::default()),
+    );
+
+    let result = use_case
+        .execute(AuthenticateCommand {
+            email: "nobody@example.com".to_string(),
+            password: "secret123".to_string(),
+        })
+        .await;
+
+    assert!(matches!(result, Err(DomainError::UserNotFound(_))));
 }

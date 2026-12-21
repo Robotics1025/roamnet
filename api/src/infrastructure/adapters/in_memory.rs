@@ -5,7 +5,13 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::application::ports::{EventPublisher, IdGenerator, UserRepository};
+use crate::application::ports::{
+    Clock, EventPublisher, IdGenerator, PlanRepository, SubscriptionIdGenerator,
+    SubscriptionRepository, UserRepository, VoucherRepository,
+};
+use crate::domain::billing::plan::{Plan, PlanId};
+use crate::domain::billing::subscription::{Subscription, SubscriptionId};
+use crate::domain::billing::voucher::{Voucher, VoucherCode};
 use crate::domain::error::DomainError;
 use crate::domain::events::DomainEvent;
 use crate::domain::user::{Email, User, UserId};
@@ -72,5 +78,112 @@ impl EventPublisher for RecordingEventPublisher {
 impl RecordingEventPublisher {
     pub fn snapshot(&self) -> Vec<DomainEvent> {
         self.events.lock().map(|e| e.clone()).unwrap_or_default()
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryVoucherRepository {
+    vouchers: Mutex<Vec<Voucher>>,
+}
+
+#[async_trait]
+impl VoucherRepository for InMemoryVoucherRepository {
+    async fn find_by_code(&self, code: &VoucherCode) -> Result<Option<Voucher>, DomainError> {
+        let vouchers = self.vouchers.lock().map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(vouchers.iter().find(|v| v.code() == code).cloned())
+    }
+
+    async fn save(&self, voucher: &Voucher) -> Result<(), DomainError> {
+        let mut vouchers = self.vouchers.lock().map_err(|e| DomainError::Persistence(e.to_string()))?;
+        if let Some(existing) = vouchers.iter_mut().find(|v| v.code() == voucher.code()) {
+            *existing = voucher.clone();
+        } else {
+            vouchers.push(voucher.clone());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryPlanRepository {
+    plans: Mutex<Vec<Plan>>,
+}
+
+#[async_trait]
+impl PlanRepository for InMemoryPlanRepository {
+    async fn find_by_id(&self, id: &PlanId) -> Result<Option<Plan>, DomainError> {
+        let plans = self.plans.lock().map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(plans.iter().find(|p| p.id() == id).cloned())
+    }
+}
+
+impl InMemoryPlanRepository {
+    pub fn with_plan(mut self, plan: Plan) -> Self {
+        self.plans = Mutex::new(vec![plan]);
+        self
+    }
+}
+
+#[derive(Default)]
+pub struct InMemorySubscriptionRepository {
+    subscriptions: Mutex<Vec<Subscription>>,
+}
+
+#[async_trait]
+impl SubscriptionRepository for InMemorySubscriptionRepository {
+    async fn find_by_user_and_plan(
+        &self,
+        user_id: &str,
+        plan_id: &PlanId,
+    ) -> Result<Option<Subscription>, DomainError> {
+        let subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(subscriptions
+            .iter()
+            .find(|s| s.user_id() == user_id && s.plan_id() == plan_id)
+            .cloned())
+    }
+
+    async fn insert(&self, subscription: &Subscription) -> Result<(), DomainError> {
+        let mut subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        subscriptions.push(subscription.clone());
+        Ok(())
+    }
+}
+
+pub struct SequentialSubscriptionIdGenerator {
+    next: AtomicU64,
+}
+
+impl Default for SequentialSubscriptionIdGenerator {
+    fn default() -> Self {
+        Self {
+            next: AtomicU64::new(1),
+        }
+    }
+}
+
+impl SubscriptionIdGenerator for SequentialSubscriptionIdGenerator {
+    fn generate(&self) -> SubscriptionId {
+        SubscriptionId::new(format!(
+            "sub-{}",
+            self.next.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+}
+
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or_default()
     }
 }

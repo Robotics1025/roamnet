@@ -6,4 +6,13 @@ pub enum DomainEvent {
         user_id: String,
         email: String,
     },
+    VoucherRedeemed {
+        code: String,
+        user_id: String,
+        subscription_id: String,
+    },
+    SubscriptionCreated {
+        subscription_id: String,
+        plan_id: String,
+    },
 }

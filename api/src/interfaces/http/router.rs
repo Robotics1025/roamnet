@@ -18,9 +18,19 @@ pub struct AppState {
 
 fn map_error(err: DomainError) -> (StatusCode, Json<ApiError>) {
     let status = match err {
-        DomainError::InvalidEmail(_) | DomainError::InvalidDisplayName => StatusCode::BAD_REQUEST,
-        DomainError::UserAlreadyExists(_) => StatusCode::CONFLICT,
-        DomainError::UserNotFound(_) => StatusCode::NOT_FOUND,
+        DomainError::InvalidEmail(_)
+        | DomainError::InvalidDisplayName
+        | DomainError::InvalidPlan
+        | DomainError::InvalidVoucherCode(_)
+        | DomainError::InvalidSubscription
+        | DomainError::PlanInactive(_) => StatusCode::BAD_REQUEST,
+        DomainError::UserAlreadyExists(_) | DomainError::VoucherAlreadyRedeemed(_) => {
+            StatusCode::CONFLICT
+        }
+        DomainError::VoucherExpired(_) => StatusCode::GONE,
+        DomainError::UserNotFound(_) | DomainError::PlanNotFound(_) | DomainError::VoucherNotFound(_) => {
+            StatusCode::NOT_FOUND
+        }
         DomainError::Persistence(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (status, Json(ApiError { error: err.to_string() }))
