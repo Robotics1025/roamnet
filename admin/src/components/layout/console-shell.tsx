@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { UserButton } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 import { Activity, Bell, ChevronDown, Command, CreditCard, Gauge, Globe2, Menu, RadioTower, Search, Settings2, Ticket, Users, Wifi } from "lucide-react";
 import { apiMode } from "@/services";
@@ -67,17 +68,21 @@ function Sidebar({ close }: { close?: () => void }) {
         </CardContent>
       </Card>
       <Separator />
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" className="h-[62px] justify-start gap-2.5 rounded-none px-4" />}>
-          <Avatar size="sm"><AvatarFallback className="bg-accent text-accent-foreground">JD</AvatarFallback></Avatar>
-          <span className="flex-1 text-left"><span className="block text-xs font-semibold">Jordan Davis</span><span className="block text-[10px] text-muted-foreground">Super admin</span></span><ChevronDown className="size-4 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuLabel>Jordan Davis</DropdownMenuLabel><DropdownMenuSeparator />
-          <DropdownMenuItem render={<Link href="/settings" />}>Account settings</DropdownMenuItem>
-          <DropdownMenuItem render={<Link href="/login" />}>Sign-in options</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY ? (
+        <div className="flex h-[62px] items-center gap-2.5 px-4"><UserButton /><span className="flex-1 text-left"><span className="block text-xs font-semibold">Operator account</span><span className="block text-[10px] text-muted-foreground">Signed in</span></span></div>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" className="h-[62px] justify-start gap-2.5 rounded-none px-4" />}>
+            <Avatar size="sm"><AvatarFallback className="bg-accent text-accent-foreground">OP</AvatarFallback></Avatar>
+            <span className="flex-1 text-left"><span className="block text-xs font-semibold">Operator account</span><span className="block text-[10px] text-muted-foreground">Local access</span></span><ChevronDown className="size-4 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel>Operator access</DropdownMenuLabel><DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/settings" />}>Account settings</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/login" />}>Sign-in options</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </aside>
   );
 }
