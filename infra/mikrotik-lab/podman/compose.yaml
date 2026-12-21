@@ -1,0 +1,61 @@
+# RoamNet lab services. All are on the internal, isolated 10.99.3.0/24 network.
+# No database or management ports are published to the host or LAN.
+networks:
+  roamnet-lab:
+    external: true
+
+volumes:
+  roamnet-postgres-data:
+    external: true
+
+services:
+  postgres:
+    container_name: roamnet-postgres
+    image: docker.io/library/postgres:17
+    networks:
+      roamnet-lab:
+        ipv4_address: 10.99.3.11
+    env_file:
+      - ./postgres.env
+    volumes:
+      - roamnet-postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  freeradius:
+    container_name: roamnet-freeradius
+    image: docker.io/freeradius/freeradius-server:3.2.11-alpine
+    networks:
+      roamnet-lab:
+        ipv4_address: 10.99.3.10
+    volumes:
+      - ./generated/clients.conf:/opt/etc/raddb/clients.conf:ro,Z
+      - ./generated/users:/opt/etc/raddb/mods-config/files/authorize:ro,Z
+    command: ["radiusd", "-f", "-l", "stdout"]
+    restart: unless-stopped
+
+  fastapi:
+    container_name: roamnet-fastapi
+    # Placeholder only: the repo plan uses Rust/Axum, not Python.
+    # Replace this image with the RoamNet Rust API image when it exists.
+    image: localhost/my-fastapi-api:1.0
+    networks:
+      roamnet-lab:
+        ipv4_address: 10.99.3.12
+    env_file:
+      - ./fastapi.env
+    restart: unless-stopped
+
+  routeros-mcp:
+    container_name: roamnet-mcp
+    image: docker.io/library/node:22-alpine
+    networks:
+      roamnet-lab:
+        ipv4_address: 10.99.3.13
+    volumes:
+      - ../mikrotik-mcp:/opt/mikrotik-mcp:ro,Z
+      - ./routeros-mcp.env:/opt/secrets.env:ro,Z
+    working_dir: /opt/mikrotik-mcp
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["set -a; . /opt/secrets.env; set +a; exec node dist/src/index.js"]
+    stdin_open: true
+    tty: true

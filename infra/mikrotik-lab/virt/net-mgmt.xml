@@ -1,0 +1,12 @@
+<network>
+  <name>roamnet-mgmt</name>
+  <uuid>6a3a820f-6e64-4ff4-9dec-0e6f7dd716e1</uuid>
+  <forward mode='none'/>
+  <bridge name='br-roam-mgmt' stp='on' delay='0'/>
+  <mac address='52:54:00:99:00:10'/>
+  <ip address='10.99.0.1' netmask='255.255.255.0'>
+    <dhcp>
+      <range start='10.99.0.50' end='10.99.0.99'/>
+    </dhcp>
+  </ip>
+</network>

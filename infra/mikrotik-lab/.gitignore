@@ -1,0 +1,10 @@
+# Secrets and runtime state - never commit
+secrets.env
+ssh_known_hosts
+*.env
+!*.env.example
+podman/generated/
+images/
+logs/
+backups/
+mikrotik-mcp/

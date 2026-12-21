@@ -1,0 +1,8 @@
+<network>
+  <name>roamnet-lan</name>
+  <uuid>9cff9623-1716-4a27-b003-1cd6f68e93c1</uuid>
+  <forward mode='none'/>
+  <bridge name='br-roam-lan' stp='on' delay='0'/>
+  <mac address='52:54:00:99:02:10'/>
+  <ip address='10.99.2.1' netmask='255.255.255.0'/>
+</network>

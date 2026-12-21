@@ -1,0 +1,40 @@
+# Scoped sudoers drop-in for the RoamNet MikroTik lab.
+# Install with:
+#   sudo install -o root -g root -m 0440 ~/roamnet-lab/etc/roamnet-sudoers /etc/sudoers.d/roamnet-lab
+#   sudo visudo -c
+# No wildcards on binaries; only lab-prefixed libvirt objects and lab-owned XML paths are allowed.
+
+Cmnd_Alias ROAMNET_LIBVIRT_SERVICE = \
+    /usr/bin/systemctl start libvirtd, \
+    /usr/bin/systemctl stop libvirtd, \
+    /usr/bin/systemctl is-active libvirtd, \
+    /usr/bin/systemctl restart libvirtd
+
+Cmnd_Alias ROAMNET_NETWORKS = \
+    /usr/bin/virsh net-define /home/robotics1025/roamnet-lab/virt/net-*.xml, \
+    /usr/bin/virsh net-start roamnet-*, \
+    /usr/bin/virsh net-destroy roamnet-*, \
+    /usr/bin/virsh net-undefine roamnet-*, \
+    /usr/bin/virsh net-autostart roamnet-*, \
+    /usr/bin/virsh net-list, \
+    /usr/bin/virsh net-list --all, \
+    /usr/bin/virsh net-info roamnet-*, \
+    /usr/bin/virsh net-dumpxml roamnet-*, \
+    /usr/bin/virsh net-dhcp-leases roamnet-*
+
+Cmnd_Alias ROAMNET_DOMAIN = \
+    /usr/bin/virsh define /home/robotics1025/roamnet-lab/virt/chr-domain.xml, \
+    /usr/bin/virsh start roamnet-chr, \
+    /usr/bin/virsh shutdown roamnet-chr, \
+    /usr/bin/virsh destroy roamnet-chr, \
+    /usr/bin/virsh undefine roamnet-chr, \
+    /usr/bin/virsh console roamnet-chr, \
+    /usr/bin/virsh domstate roamnet-chr, \
+    /usr/bin/virsh dominfo roamnet-chr, \
+    /usr/bin/virsh domdisplay roamnet-chr, \
+    /usr/bin/virsh domifaddr roamnet-chr, \
+    /usr/bin/virsh dumpxml roamnet-chr, \
+    /usr/bin/virsh list, \
+    /usr/bin/virsh list --all
+
+robotics1025 ALL=(root) NOPASSWD: ROAMNET_LIBVIRT_SERVICE, ROAMNET_NETWORKS, ROAMNET_DOMAIN
