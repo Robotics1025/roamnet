@@ -3,8 +3,20 @@
 import { SignIn } from "@clerk/nextjs";
 import Link from "next/link";
 import { ArrowLeft, Wifi } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 
 export default function LoginPage() {
   const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
-  return <main className="flex min-h-screen items-center justify-center bg-[#f7f6f2] px-4 py-10"><div className="w-full max-w-[390px]"><Link href="/" className="mb-7 inline-flex items-center gap-2 text-[10px] font-semibold text-[#747d8d] hover:text-[#3156c8]"><ArrowLeft className="h-3 w-3" />Back to console</Link><section className="rounded-lg border border-[#e4e5e7] bg-white p-6 shadow-panel"><div className="mb-6 flex items-center gap-2.5"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#244ab9] text-white"><Wifi className="h-4 w-4" /></span><span><b className="block text-[13px] tracking-[-.03em] text-[#20293b]">roamnet</b><small className="block text-[9px] uppercase tracking-[.13em] text-[#9299a5]">Control plane</small></span></div>{clerkConfigured ? <><h1 className="mb-1 text-[17px] font-bold tracking-[-.03em] text-[#273146]">Operator sign in</h1><p className="mb-5 text-[10px] text-[#848c99]">Continue to your RoamNet workspace.</p><SignIn routing="hash" /></> : <><h1 className="text-[17px] font-bold tracking-[-.03em] text-[#273146]">Local demo access</h1><p className="mt-1 text-[10px] leading-relaxed text-[#7d8695]">Clerk is not configured in this environment. The console is available in demo mode with realistic mock data.</p><div className="mt-5 rounded-md border border-amber-200 bg-amber-50 p-3"><p className="text-[10px] font-semibold text-amber-900">Authentication disabled</p><p className="mt-1 text-[9px] leading-relaxed text-amber-800">Configure <code className="font-mono">NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and <code className="font-mono">CLERK_SECRET_KEY</code> to enable protected operator sign-in.</p></div><Link href="/dashboard" className="mt-5 flex h-9 items-center justify-center rounded-md bg-[#3156c8] text-[10px] font-semibold text-white hover:bg-[#2447b1]">Continue to demo console</Link></>}</section><p className="mt-4 text-center text-[9px] text-[#969daa]">RoamNet Control Plane · Private network operations</p></div></main>;
+  return <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-10"><div className="w-full max-w-[410px]">
+    <Button variant="ghost" size="sm" className="mb-5" render={<Link href="/dashboard" />}><ArrowLeft />Back to console</Button>
+    <Card>
+      <CardHeader><div className="mb-2 flex items-center gap-2.5"><span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground"><Wifi className="size-4" /></span><span><b className="block text-sm font-bold tracking-tight">roamnet</b><small className="block text-[10px] font-medium uppercase tracking-[.15em] text-muted-foreground">Control plane</small></span></div><CardTitle>{clerkConfigured ? "Operator sign in" : "Local demo access"}</CardTitle><CardDescription>{clerkConfigured ? "Continue to your RoamNet workspace." : "Clerk is not configured in this environment. The console is available in demo mode with realistic mock data."}</CardDescription></CardHeader>
+      <Separator />
+      <CardContent className="pt-5">{clerkConfigured ? <SignIn routing="hash" /> : <><Alert className="border-amber-300/70 bg-amber-50/70"><AlertTitle>Authentication disabled</AlertTitle><AlertDescription className="mt-1 text-xs leading-relaxed">Configure <code className="font-mono">NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and <code className="font-mono">CLERK_SECRET_KEY</code> to enable protected operator sign-in.</AlertDescription></Alert><Button className="mt-5 w-full" render={<Link href="/dashboard" />}>Continue to demo console</Button></>}</CardContent>
+    </Card>
+    <p className="mt-4 text-center text-xs text-muted-foreground">RoamNet Control Plane · Private network operations</p>
+  </div></main>;
 }

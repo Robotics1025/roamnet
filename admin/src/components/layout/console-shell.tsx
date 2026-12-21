@@ -2,11 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Bell, ChevronDown, Command, CreditCard, Gauge, Globe2, Menu, RadioTower, Search, Settings2, Ticket, Users, Wifi, X } from "lucide-react";
-import { useState } from "react";
+import { Activity, Bell, ChevronDown, Command, CreditCard, Gauge, Globe2, Menu, RadioTower, Search, Settings2, Ticket, Users, Wifi } from "lucide-react";
 import { apiMode } from "@/services";
 import { cn } from "@/lib/utils";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const links = [
   { href: "/dashboard", label: "Overview", icon: Gauge },
@@ -17,59 +25,94 @@ const links = [
   { href: "/sessions", label: "Live sessions", icon: Activity },
 ];
 
+function Brand() {
+  return (
+    <Link href="/dashboard" className="flex h-16 items-center gap-3 px-5">
+      <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground"><Wifi className="size-[18px]" /></span>
+      <span><span className="block text-sm font-bold tracking-tight">roamnet</span><span className="block text-[10px] font-medium uppercase tracking-[.15em] text-muted-foreground">Control plane</span></span>
+    </Link>
+  );
+}
+
 function Sidebar({ close }: { close?: () => void }) {
   const pathname = usePathname();
-  return <aside className="flex h-full w-[232px] flex-col border-r border-[#e5e5e0] bg-[#fbfaf7]">
-    <Link href="/dashboard" onClick={close} className="flex h-[66px] items-center gap-2.5 border-b border-[#e8e7e2] px-5">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#244ab9] text-white"><Wifi className="h-[17px] w-[17px]" /></span>
-      <span><span className="block text-[14px] font-bold tracking-[-.03em] text-[#20293b]">roamnet</span><span className="block text-[9px] font-semibold uppercase tracking-[.14em] text-[#9097a5]">Control plane</span></span>
-    </Link>
-    <div className="px-3 pt-5">
-      <p className="px-2 pb-2 text-[9px] font-bold uppercase tracking-[.13em] text-[#989eaa]">Workspace</p>
-      <button className="flex w-full items-center gap-2.5 rounded-md border border-[#e7e7e4] bg-white px-2.5 py-2 text-left shadow-sm hover:border-[#d1d6e0]">
-        <span className="grid h-7 w-7 place-items-center rounded bg-[#eff2f8] text-[10px] font-bold text-[#3d568f]">RN</span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-semibold text-[#2e3647]">RoamNet Operations</span><span className="block text-[10px] text-[#8d94a1]">Admin workspace</span></span><ChevronDown className="h-3.5 w-3.5 text-[#8b93a1]" />
-      </button>
-    </div>
-    <nav className="flex-1 px-3 pt-5" aria-label="Main navigation">
-      <p className="px-2 pb-2 text-[9px] font-bold uppercase tracking-[.13em] text-[#989eaa]">Operations</p>
-      <div className="space-y-0.5">{links.map(({ href, label, icon: Icon, count, alert }) => {
-        const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
-        return <Link key={href} href={href} onClick={close} className={cn("group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[11px] font-medium transition-colors", active ? "bg-[#e9eefc] text-[#284da9]" : "text-[#5d6676] hover:bg-[#f1f0ec] hover:text-[#20293b]")}>
-          <Icon className={cn("h-[15px] w-[15px]", active ? "text-[#3156c8]" : "text-[#838b99]")} /><span className="flex-1">{label}</span>{count && <span className="text-[9px] text-[#9299a5]">{count}</span>}{alert && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
-        </Link>;
-      })}</div>
-      <p className="px-2 pb-2 pt-6 text-[9px] font-bold uppercase tracking-[.13em] text-[#989eaa]">System</p>
-      <Link href="/settings" onClick={close} className={cn("flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[11px] font-medium", pathname === "/settings" ? "bg-[#e9eefc] text-[#284da9]" : "text-[#5d6676] hover:bg-[#f1f0ec]")}><Settings2 className="h-[15px] w-[15px]" />Settings</Link>
-    </nav>
-    <div className="mx-3 mb-3 rounded-md border border-[#e6e5e0] bg-white p-3">
-      <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold text-[#424b5d]">Lab environment</span><span className="flex items-center gap-1 text-[9px] font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Healthy</span></div>
-      <div className="space-y-1.5 font-mono text-[9px] text-[#78808e]"><div className="flex justify-between"><span>CHR gateway</span><span>10.99.0.2</span></div><div className="flex justify-between"><span>API</span><span>10.99.3.12</span></div></div>
-      <div className="mt-2 border-t border-[#eeede9] pt-2 text-[9px] text-[#9299a5]">Internal network only</div>
-    </div>
-    <div className="flex h-[58px] items-center gap-2.5 border-t border-[#e8e7e2] px-4">
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-[#dfe8ff] text-[10px] font-bold text-[#3156c8]">JD</span><span className="flex-1"><span className="block text-[10px] font-semibold text-[#333c4d]">Jordan Davis</span><span className="block text-[9px] text-[#969daa]">Super admin</span></span><button aria-label="Account options"><ChevronDown className="h-3.5 w-3.5 text-[#8d94a1]" /></button>
-    </div>
-  </aside>;
+  return (
+    <aside className="flex h-full flex-col border-r bg-sidebar text-sidebar-foreground">
+      <Brand />
+      <Separator />
+      <div className="px-3 pt-5">
+        <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[.12em] text-muted-foreground">Workspace</p>
+        <Button variant="outline" className="h-auto w-full justify-start gap-2.5 py-2 text-left">
+          <span className="grid size-7 place-items-center rounded-md bg-muted text-[10px] font-bold">RN</span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-xs">RoamNet Operations</span><span className="block text-[10px] font-normal text-muted-foreground">Admin workspace</span></span>
+          <ChevronDown className="size-4 text-muted-foreground" />
+        </Button>
+      </div>
+      <nav className="flex-1 px-3 pt-5" aria-label="Main navigation">
+        <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[.12em] text-muted-foreground">Operations</p>
+        <div className="space-y-1">{links.map(({ href, label, icon: Icon, count, alert }) => {
+          const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
+          return <Link key={href} href={href} onClick={close} aria-current={active ? "page" : undefined} className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors", active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")}>
+            <Icon className="size-4" /><span className="flex-1">{label}</span>{count && <span className="text-[10px] text-muted-foreground">{count}</span>}{alert && <span className="size-1.5 rounded-full bg-amber-500" />}
+          </Link>;
+        })}</div>
+        <p className="mb-2 mt-7 px-2 text-[10px] font-semibold uppercase tracking-[.12em] text-muted-foreground">System</p>
+        <Link href="/settings" onClick={close} aria-current={pathname === "/settings" ? "page" : undefined} className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium", pathname === "/settings" ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")}><Settings2 className="size-4" />Settings</Link>
+      </nav>
+      <Card size="sm" className="mx-3 mb-3 bg-background">
+        <CardContent className="space-y-2.5 pt-3">
+          <div className="flex items-center justify-between text-xs font-medium"><span>Lab environment</span><Badge variant="secondary" className="h-5 gap-1 text-[10px]"><span className="size-1.5 rounded-full bg-emerald-500" />Healthy</Badge></div>
+          <div className="space-y-1 font-mono text-[10px] text-muted-foreground"><div className="flex justify-between"><span>CHR gateway</span><span>10.99.0.2</span></div><div className="flex justify-between"><span>API</span><span>10.99.3.12</span></div></div>
+          <Separator /><p className="text-[10px] text-muted-foreground">Internal network only</p>
+        </CardContent>
+      </Card>
+      <Separator />
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" className="h-[62px] justify-start gap-2.5 rounded-none px-4" />}>
+          <Avatar size="sm"><AvatarFallback className="bg-accent text-accent-foreground">JD</AvatarFallback></Avatar>
+          <span className="flex-1 text-left"><span className="block text-xs font-semibold">Jordan Davis</span><span className="block text-[10px] text-muted-foreground">Super admin</span></span><ChevronDown className="size-4 text-muted-foreground" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuLabel>Jordan Davis</DropdownMenuLabel><DropdownMenuSeparator />
+          <DropdownMenuItem render={<Link href="/settings" />}>Account settings</DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/login" />}>Sign-in options</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </aside>
+  );
 }
 
 export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
   if (pathname === "/login") return <>{children}</>;
   const title = links.find((link) => pathname === link.href)?.label ?? (pathname === "/settings" ? "Settings" : "Overview");
-  return <div className="min-h-screen md:flex">
-    <div className="fixed inset-y-0 left-0 z-30 hidden md:block"><Sidebar /></div>
-    {menuOpen && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-slate-950/30" aria-label="Close navigation" onClick={() => setMenuOpen(false)} /><div className="relative h-full w-[260px]"><button className="absolute right-2 top-4 z-10 rounded p-1 text-slate-500" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X className="h-4 w-4" /></button><Sidebar close={() => setMenuOpen(false)} /></div></div>}
-    <div className="min-w-0 flex-1 md:ml-[232px]">
-      <header className="sticky top-0 z-20 flex h-[58px] items-center gap-3 border-b border-[#e5e5e0] bg-[#fbfaf7]/95 px-4 backdrop-blur md:px-7">
-        <Button className="h-8 w-8 px-0 md:hidden" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu className="h-4 w-4" /></Button>
-        <div className="hidden items-center gap-2 text-[10px] text-[#959ba7] sm:flex"><Globe2 className="h-3.5 w-3.5" /><span>RoamNet Operations</span><span>/</span><span className="font-semibold text-[#475163]">{title}</span></div>
-        <div className="relative ml-auto hidden w-[210px] sm:block"><Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#98a0ac]" /><input aria-label="Search" placeholder="Search anything..." className="h-8 w-full rounded-md border border-[#e2e3e5] bg-white pl-8 pr-10 text-[10px] placeholder:text-[#9ca3af] focus:border-[#8097dc] focus:outline-none" /><kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-[#e5e7eb] px-1 text-[9px] text-[#9299a5]"><Command className="inline h-2.5 w-2.5" /> K</kbd></div>
-        <div className="flex items-center gap-2"><span className={cn("rounded border px-1.5 py-1 text-[9px] font-bold uppercase tracking-[.07em]", apiMode === "mock" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800")}>{apiMode === "mock" ? "Mock data" : "Live API"}</span><button className="relative grid h-8 w-8 place-items-center rounded-md text-[#707989] hover:bg-slate-100" aria-label="Notifications"><Bell className="h-4 w-4" /><span className="absolute right-[7px] top-[6px] h-1.5 w-1.5 rounded-full bg-[#3156c8] ring-2 ring-[#fbfaf7]" /></button></div>
-      </header>
-      <main className="mx-auto max-w-[1500px] px-4 pb-10 pt-6 md:px-7 md:pt-7">{!(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY) && <div className="mb-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-900"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" /><strong>Demo mode</strong><span className="text-amber-800/80">— Clerk keys are not configured. Changes use local mock data.</span></div>}{children}</main>
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9e8e3] px-4 py-4 text-[9px] text-[#949ba7] md:px-7"><span>RoamNet Control Plane <span className="px-1">·</span> v1.8.2</span><span>Network status <span className="ml-1 inline-flex items-center gap-1 font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Operational</span></span></footer>
+  const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+
+  return (
+    <div className="min-h-screen md:flex">
+      <div className="fixed inset-y-0 left-0 z-30 hidden w-[248px] md:block"><Sidebar /></div>
+      <div className="min-w-0 flex-1 md:ml-[248px]">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-7">
+          <Sheet>
+            <SheetTrigger render={<Button variant="outline" size="icon" className="md:hidden" aria-label="Open navigation" />}><Menu /></SheetTrigger>
+            <SheetContent side="left" showCloseButton={false} className="w-[min(85vw,248px)] gap-0 border-r p-0">
+              <SheetHeader className="sr-only"><SheetTitle>Navigation</SheetTitle><SheetDescription>Move between operations areas.</SheetDescription></SheetHeader>
+              <Sidebar />
+            </SheetContent>
+          </Sheet>
+          <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex"><Globe2 className="size-3.5" /><span>RoamNet Operations</span><span>/</span><span className="font-medium text-foreground">{title}</span></div>
+          <div className="relative ml-auto hidden w-[240px] sm:block"><Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search" placeholder="Search anything..." className="h-8 pl-8 pr-10 text-xs" /><kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-muted px-1 text-[10px] text-muted-foreground"><Command className="inline size-2.5" /> K</kbd></div>
+          <div className="flex items-center gap-2">
+            <Badge variant={apiMode === "mock" ? "outline" : "secondary"} className="gap-1.5 text-[10px]">{apiMode === "mock" ? "Mock data" : "Live API"}</Badge>
+            <Tooltip><TooltipTrigger render={<Button variant="ghost" size="icon" className="relative" aria-label="Notifications" />}><Bell /><span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary ring-2 ring-background" /></TooltipTrigger><TooltipContent>Notifications</TooltipContent></Tooltip>
+          </div>
+        </header>
+        <main className="mx-auto min-h-[calc(100vh-7rem)] max-w-[1500px] px-4 pb-10 pt-6 md:px-7 md:pt-7">
+          {!clerkConfigured && <Alert className="mb-5 border-amber-300/70 bg-amber-50/70 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><span className="mt-0.5 size-2 rounded-full bg-amber-500" /><AlertDescription className="text-xs"><strong>Demo mode</strong> — Clerk keys are not configured. Changes use local mock data.</AlertDescription></Alert>}
+          {children}
+        </main>
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-4 text-[10px] text-muted-foreground md:px-7"><span>RoamNet Control Plane <span className="px-1">·</span> v1.8.2</span><span>Network status <Badge variant="secondary" className="ml-1 gap-1.5 text-[10px]"><span className="size-1.5 rounded-full bg-emerald-500" />Operational</Badge></span></footer>
+      </div>
     </div>
-  </div>;
+  );
 }
