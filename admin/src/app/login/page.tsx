@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 
 export default function LoginPage() {
-  const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+  const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
   return <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-10"><div className="w-full max-w-[410px]">
     <Button variant="ghost" size="sm" className="mb-5" render={<Link href="/dashboard" />}><ArrowLeft />Back to console</Button>
     <Card>

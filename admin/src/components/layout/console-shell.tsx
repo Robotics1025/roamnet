@@ -68,7 +68,7 @@ function Sidebar({ close }: { close?: () => void }) {
         </CardContent>
       </Card>
       <Separator />
-      {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY ? (
+      {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
         <div className="flex h-[62px] items-center gap-2.5 px-4"><UserButton /><span className="flex-1 text-left"><span className="block text-xs font-semibold">Operator account</span><span className="block text-[10px] text-muted-foreground">Signed in</span></span></div>
       ) : (
         <DropdownMenu>
@@ -91,7 +91,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/login") return <>{children}</>;
   const title = links.find((link) => pathname === link.href)?.label ?? (pathname === "/settings" ? "Settings" : "Overview");
-  const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+  const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
     <div className="min-h-screen md:flex">
