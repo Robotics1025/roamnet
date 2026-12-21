@@ -1,0 +1,8 @@
+<!-- Cold-plug only: attach while roamnet-chr is defined and shut off, then start the VM. -->
+<filesystem type='mount' accessmode='passthrough'>
+  <driver type='path'/>
+  <source dir='/home/robotics1025/roamnet-lab'/>
+  <target dir='roamnet-lab'/>
+  <alias name='fs0'/>
+  <address type='pci' domain='0x0000' bus='0x00' slot='0x0c' function='0x0'/>
+</filesystem>

@@ -11,6 +11,8 @@
 | CHR license | free p1 (1 Gbps cap), no key | active |
 | Scoped sudoers | `/etc/sudoers.d/roamnet-lab`, root:root 0440 | installed, `visudo -c` OK |
 | MikroTik MCP | RexGuard v0.1.0, Node 22, isolated npm project + built `dist/` | connected to OpenCode |
+| Host-resources MCP | custom Node 22 server, 10 tools | connected as `roamnet-host-resources` |
+| Filesystem MCP | official `@modelcontextprotocol/server-filesystem`, roots `/home/robotics1025` + `/tmp` | connected, 18 tools |
 | OpenCode MCP entry | `mcp.servers.mikrotik-roamnet` + wrapper script | connected; 22 tools visible |
 | Podman network | `roamnet-lab`, 10.99.3.0/24, `--internal` | active |
 | Podman volume | `roamnet-postgres-data` | created, persistent |

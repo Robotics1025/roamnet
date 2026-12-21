@@ -22,6 +22,7 @@ All lab traffic stays in `10.99.0.0/16`; no lab port is published to your home/W
 | `images/` | Official CHR image and 8 GiB thin qcow2 disk |
 | `virt/` | libvirt network and domain XML |
 | `mikrotik-mcp/` | MCP source (git clone) + built `dist/` |
+| `host-resources-mcp/` | MCP server exposing host libvirt, Podman, USB, serial, disks, filesystem |
 | `scripts/` | bootstrap, start/stop, config generation |
 | `etc/secrets.env` | **0600** single source of truth for credentials |
 | `podman/` | compose reference, generated env/config, volumes |
@@ -32,5 +33,7 @@ All lab traffic stays in `10.99.0.0/16`; no lab port is published to your home/W
 - `etc/secrets.env`, `podman/*.env`, and `podman/generated/*` are mode 0600 and are not for Git.
 - RouterOS API is restricted to `10.99.0.0/24` and uses HTTPS with a self-signed lab certificate.
 - Existing Kannel/SMPPsim/Kali containers are never touched.
+
+Host/libvirt/Podman/USB/serial/filesystem exposure is documented in `docs/RESOURCE-ACCESS.md`.
 
 Full docs: `docs/INSTALL.md`.

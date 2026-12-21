@@ -1,0 +1,8 @@
+{
+  "name": "roamnet-host-resources-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server exposing host libvirt, Podman, USB, serial, disk and filesystem resources",
+  "main": "index.mjs"
+}
