@@ -1,6 +1,7 @@
 import { liveApi } from "@/services/live-api";
-import { mockApi } from "@/services/mock-api";
+import { localApi } from "@/services/local-api";
 import type { ApiClient } from "@/services/api-client";
 
-export const api: ApiClient = process.env.NEXT_PUBLIC_API_MODE === "live" ? liveApi : mockApi;
-export const apiMode = process.env.NEXT_PUBLIC_API_MODE === "live" ? "live" : "mock";
+// REST/live is the production default. The local adapter is opt-in only.
+export const api: ApiClient = process.env.NEXT_PUBLIC_API_MODE === "local" ? localApi : liveApi;
+export const apiMode = process.env.NEXT_PUBLIC_API_MODE === "local" ? "local" : "live";

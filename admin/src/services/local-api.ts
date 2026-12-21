@@ -69,7 +69,7 @@ const dashboard: DashboardData = {
 };
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 350));
-export const mockApi: ApiClient = {
+export const localApi: ApiClient = {
   async getDashboard() { await pause(); return dashboard; },
   async getUsers() { await pause(); return [...users]; },
   async getVouchers() { await pause(); return [...vouchers]; },

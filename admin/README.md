@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The default `NEXT_PUBLIC_API_MODE=mock` uses in-memory demo data. For REST mode, set it to `live` and configure `NEXT_PUBLIC_API_BASE_URL`. Clerk is enabled only when both `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are configured; without them the console uses a clearly marked local demo session.
+The default `NEXT_PUBLIC_API_MODE=live` uses the REST API adapter configured by `NEXT_PUBLIC_API_BASE_URL`. Set it to `local` only when deliberately using the in-memory local fallback. Clerk is enabled only when both `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are configured; without them the console remains available through its local operator-access fallback.
 
 ## Routes
 
