@@ -23,7 +23,9 @@ fn map_error(err: DomainError) -> (StatusCode, Json<ApiError>) {
         | DomainError::InvalidPlan
         | DomainError::InvalidVoucherCode(_)
         | DomainError::InvalidSubscription
-        | DomainError::PlanInactive(_) => StatusCode::BAD_REQUEST,
+        | DomainError::PlanInactive(_) | DomainError::AlreadyProvisioned(_) => {
+            StatusCode::BAD_REQUEST
+        }
         DomainError::UserAlreadyExists(_) | DomainError::VoucherAlreadyRedeemed(_) => {
             StatusCode::CONFLICT
         }

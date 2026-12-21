@@ -24,6 +24,9 @@ pub enum DomainError {
     #[error("plan is not active: {0}")]
     PlanInactive(String),
 
+    #[error("already provisioned: {0}")]
+    AlreadyProvisioned(String),
+
     #[error("invalid voucher code: {0}")]
     InvalidVoucherCode(String),
 
