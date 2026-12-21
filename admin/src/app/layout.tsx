@@ -16,5 +16,24 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
   const body = <body className={`${geist.variable} ${geistMono.variable} font-sans antialiased`}><Providers><ConsoleShell>{children}</ConsoleShell></Providers></body>;
-  return <html lang="en">{clerkConfigured ? <ClerkProvider appearance={{ theme: shadcn }}>{body}</ClerkProvider> : body}</html>;
+  return <html lang="en">{clerkConfigured ? <ClerkProvider appearance={{
+    theme: shadcn,
+    variables: {
+      colorPrimary: "#3156c8",
+      colorRing: "#3156c8",
+      colorBackground: "#ffffff",
+      colorForeground: "#20293b",
+      colorInput: "#dfe3e8",
+      colorInputForeground: "#20293b",
+      colorMuted: "#f4f5f7",
+      colorMutedForeground: "#667085",
+    },
+    elements: {
+      cardBox: "border border-[#dfe3e8] shadow-sm rounded-lg",
+      card: "rounded-lg",
+      socialButtonsBlockButton: "rounded-md border border-[#dfe3e8]",
+      formFieldInput: "rounded-md border-[#dfe3e8]",
+      formButtonPrimary: "rounded-md border border-[#3156c8] bg-[#3156c8] text-white hover:bg-[#244aaf]",
+    },
+  }}>{body}</ClerkProvider> : body}</html>;
 }
