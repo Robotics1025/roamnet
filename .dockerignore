@@ -1,0 +1,11 @@
+.git
+.gitignore
+**/target
+**/node_modules
+**/dist
+**/*.env
+**/*.env.*
+admin
+infra
+scripts
+*.md

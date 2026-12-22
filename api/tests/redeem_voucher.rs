@@ -68,6 +68,9 @@ impl VoucherRepository for FakeVouchers {
         *self.voucher.lock().unwrap() = Some(voucher.clone());
         Ok(())
     }
+    async fn all(&self) -> Result<Vec<Voucher>, DomainError> {
+        Ok(self.voucher.lock().unwrap().clone().into_iter().collect())
+    }
 }
 
 struct FakePlans {
@@ -77,6 +80,9 @@ struct FakePlans {
 impl PlanRepository for FakePlans {
     async fn find_by_id(&self, id: &PlanId) -> Result<Option<Plan>, DomainError> {
         Ok((self.plan.id() == id).then(|| self.plan.clone()))
+    }
+    async fn all(&self) -> Result<Vec<Plan>, DomainError> {
+        Ok(vec![self.plan.clone()])
     }
 }
 

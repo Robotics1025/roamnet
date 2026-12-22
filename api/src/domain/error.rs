@@ -42,6 +42,39 @@ pub enum DomainError {
     #[error("invalid subscription")]
     InvalidSubscription,
 
+    #[error("invalid payment: {0}")]
+    InvalidPayment(String),
+
+    #[error("invalid router heartbeat: {0}")]
+    InvalidRouterHeartbeat(String),
+
+    #[error("invalid usage record: {0}")]
+    InvalidUsage(String),
+
+    #[error("invalid session: {0}")]
+    InvalidSession(String),
+
+    #[error("invalid session status: {0}")]
+    InvalidSessionStatus(String),
+
+    #[error("invalid pagination: {0}")]
+    InvalidPagination(String),
+
+    #[error("session not found: {0}")]
+    SessionNotFound(String),
+
+    #[error("session is not active: {0}")]
+    SessionNotActive(String),
+
+    #[error("session disconnect failed: {0}")]
+    DisconnectFailed(String),
+
+    #[error("unauthorized: {0}")]
+    Unauthorized(String),
+
+    #[error("invalid credentials")]
+    InvalidCredentials,
+
     #[error("persistence failure: {0}")]
     Persistence(String),
 }

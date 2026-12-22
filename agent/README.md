@@ -6,7 +6,10 @@ Small Go edge daemon that runs near each MikroTik router. Not an AI agent.
 
 ```bash
 go test ./...
+go vet ./...
 go build ./cmd/agent
+# from repository root
+docker build -f agent/Dockerfile -t localhost/roamnet-agent:latest .
 ```
 
 ## Layers
@@ -27,5 +30,10 @@ go build ./cmd/agent
 `ROAMNET_ROUTER_ID`, `ROAMNET_ROUTER_ADDRESS`, `ROAMNET_ROUTER_USER`,
 `ROAMNET_ROUTER_PASSWORD`, `ROAMNET_API_URL`, `ROAMNET_AGENT_API_KEY`,
 `ROAMNET_TEST_USER`, `ROAMNET_TEST_PASSWORD`, `ROAMNET_MAX_LIMIT`.
+The router credentials, test-user credentials, API URL, and agent API key are required at
+startup; the agent API key must be at least 32 characters. Passwords and API keys can be
+provided with corresponding `_FILE` variables in deployments that mount secret files.
 
-Never commit these values.
+The agent applies provisioning changes on its target router when run. Its image is therefore
+not included in the default lab startup; deploy it only in a deliberate, isolated edge-agent
+rollout with narrowly scoped RouterOS credentials. Never commit any of these values.

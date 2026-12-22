@@ -1,6 +1,12 @@
-pub mod list_users;
-pub mod redeem_voucher;
-pub mod register_user;
 pub mod authenticate;
+pub mod disconnect_session;
+pub mod list_plans;
+pub mod list_sessions;
+pub mod list_users;
+pub mod list_vouchers;
 pub mod provision_network_access;
 pub mod provision_vpn;
+pub mod record_heartbeat;
+pub mod record_payment;
+pub mod redeem_voucher;
+pub mod register_user;

@@ -1,19 +1,28 @@
 //! ProvisionNetworkAccess use case — saga/process manager.
 //! Coordinates RADIUS ACL creation, Go agent provisioning, and VPN provisioning.
-//! Emits compensating actions on failure.
+//! Executes compensating actions automatically when a later step fails.
 
 use std::sync::Arc;
 
 use crate::application::ports::{
-    RadiusProvisioner, VpnProvisioner, VoucherRepository,
+    AgentClient, EventPublisher, RadiusProvisioner, VpnProvisioner,
 };
 use crate::domain::error::DomainError;
+use crate::domain::events::DomainEvent;
 use crate::domain::user::UserId;
 
 /// Command for provisioning network access.
 #[derive(Debug, Clone)]
 pub struct ProvisionNetworkAccessCommand {
+    pub user_id: String,
     pub subscription_id: String,
+}
+
+/// Result returned when provisioning succeeds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvisioningResult {
+    pub subscription_id: String,
+    pub peer_key: String,
 }
 
 /// Saga / process manager that coordinates provisioning across multiple domains.
@@ -22,55 +31,86 @@ pub struct ProvisionNetworkAccessCommand {
 ///   1. Create RADIUS ACL entries (radcheck/radusergroup)
 ///   2. Apply hotspot user + queue via Go agent (idempotent command)
 ///   3. Provision WireGuard VPN peer
-///   4. On failure: compensate RADIUS + deprovision VPN
-///
-/// Dependencies: only ports — no SQLx, no Axum, no RouterOS directly.
+///   4. On failure in step 2 or 3: compensate completed steps and emit AccessProvisionFailed
 pub struct ProvisionNetworkAccess {
     radius: Arc<dyn RadiusProvisioner>,
+    agent: Arc<dyn AgentClient>,
     vpn: Arc<dyn VpnProvisioner>,
-    vouchers: Arc<dyn VoucherRepository>,
+    events: Arc<dyn EventPublisher>,
 }
 
 impl ProvisionNetworkAccess {
     pub fn new(
         radius: Arc<dyn RadiusProvisioner>,
+        agent: Arc<dyn AgentClient>,
         vpn: Arc<dyn VpnProvisioner>,
-        vouchers: Arc<dyn VoucherRepository>,
+        events: Arc<dyn EventPublisher>,
     ) -> Self {
-        Self { radius, vpn, vouchers }
+        Self {
+            radius,
+            agent,
+            vpn,
+            events,
+        }
     }
 
-    pub async fn execute(&self, subscription_id: String) -> Result<(), DomainError> {
+    pub async fn execute(
+        &self,
+        cmd: ProvisionNetworkAccessCommand,
+    ) -> Result<ProvisioningResult, DomainError> {
+        let user_id = UserId::new(cmd.user_id);
+
         // Step 1: Provision RADIUS ACL
-        self.radius.provision(&UserId::new(subscription_id.clone()), &subscription_id)
-            .await
-            .map_err(DomainError::from)?;
+        if let Err(err) = self.radius.provision(&user_id, &cmd.subscription_id).await {
+            self.events.publish(DomainEvent::AccessProvisionFailed {
+                subscription_id: cmd.subscription_id,
+                reason: err.to_string(),
+            });
+            return Err(err);
+        }
 
         // Step 2: Apply via Go agent (hotspot user + speed queue)
-        // TODO: In Phase 4, this sends an idempotent command to the Go agent.
-        // For now, we just coordinate the steps.
+        if let Err(err) = self.agent.apply_provisioning(&user_id, &cmd.subscription_id).await {
+            let _ = self.radius.deprovision(&cmd.subscription_id).await;
+            self.events.publish(DomainEvent::AccessProvisionFailed {
+                subscription_id: cmd.subscription_id,
+                reason: err.to_string(),
+            });
+            return Err(err);
+        }
 
         // Step 3: Provision VPN (WireGuard peer)
-        let _peer_key = self.vpn.provision(&UserId::new(subscription_id.clone()))
-            .await
-            .map_err(DomainError::from)?;
+        let peer_key = match self.vpn.provision(&user_id).await {
+            Ok(key) => key,
+            Err(err) => {
+                let _ = self.agent.revoke_provisioning(&cmd.subscription_id).await;
+                let _ = self.radius.deprovision(&cmd.subscription_id).await;
+                self.events.publish(DomainEvent::AccessProvisionFailed {
+                    subscription_id: cmd.subscription_id,
+                    reason: err.to_string(),
+                });
+                return Err(err);
+            }
+        };
 
-        // Step 4: If any step fails above, compensation will be called.
-        // For now, we just coordinate the forward direction.
+        self.events.publish(DomainEvent::AccessProvisioned {
+            subscription_id: cmd.subscription_id.clone(),
+            peer_key: peer_key.clone(),
+        });
 
-        Ok(())
+        Ok(ProvisioningResult {
+            subscription_id: cmd.subscription_id,
+            peer_key,
+        })
     }
 
-    /// Compensating action: deprovision RADIUS and VPN on failure.
-    pub async fn compensate(&self, subscription_id: String) -> Result<(), DomainError> {
-        // Deprovision VPN peer (best-effort, ignore errors)
-        let _ = self.vpn.deprovision(&format!("wg-peer-{}", subscription_id))
-            .await;
-
-        // Deprovision RADIUS ACL (best-effort, ignore errors)
-        let _ = self.radius.deprovision(&subscription_id)
-            .await;
-
+    /// Explicit compensating action: revoke VPN, agent state, and RADIUS ACL (best effort).
+    pub async fn compensate(&self, subscription_id: &str, peer_id: Option<&str>) -> Result<(), DomainError> {
+        if let Some(peer) = peer_id {
+            let _ = self.vpn.deprovision(peer).await;
+        }
+        let _ = self.agent.revoke_provisioning(subscription_id).await;
+        let _ = self.radius.deprovision(subscription_id).await;
         Ok(())
     }
 }

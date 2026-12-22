@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Activity, Bell, ChevronDown, Command, CreditCard, Gauge, Globe2, Menu, RadioTower, Search, Settings2, Ticket, Users, Wifi } from "lucide-react";
 import { apiMode } from "@/services";
 import { cn } from "@/lib/utils";
@@ -89,9 +90,16 @@ function Sidebar({ close }: { close?: () => void }) {
 
 export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [authenticated, setAuthenticated] = useState(false);
+  useEffect(() => {
+    const token = sessionStorage.getItem("roamnet_access_token");
+    if (token) setAuthenticated(true);
+    else if (pathname !== "/login") router.replace("/login");
+  }, [pathname, router]);
   if (pathname === "/login") return <>{children}</>;
+  if (!authenticated) return <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">Checking operator session…</main>;
   const title = links.find((link) => pathname === link.href)?.label ?? (pathname === "/settings" ? "Settings" : "Overview");
-  const clerkConfigured = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
     <div className="min-h-screen md:flex">
@@ -109,11 +117,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
           <div className="relative ml-auto hidden w-[240px] sm:block"><Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search" placeholder="Search anything..." className="h-8 pl-8 pr-10 text-xs" /><kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-muted px-1 text-[10px] text-muted-foreground"><Command className="inline size-2.5" /> K</kbd></div>
           <div className="flex items-center gap-2">
             <Badge variant={apiMode === "local" ? "outline" : "secondary"} className="gap-1.5 text-[10px]">{apiMode === "local" ? "Local fallback" : "REST API"}</Badge>
+            <Button size="sm" variant="outline" onClick={() => { sessionStorage.removeItem("roamnet_access_token"); sessionStorage.removeItem("roamnet_refresh_token"); setAuthenticated(false); router.replace("/login"); }}>Sign out</Button>
             <Tooltip><TooltipTrigger render={<Button variant="ghost" size="icon" className="relative" aria-label="Notifications" />}><Bell /><span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary ring-2 ring-background" /></TooltipTrigger><TooltipContent>Notifications</TooltipContent></Tooltip>
           </div>
         </header>
         <main className="mx-auto min-h-[calc(100vh-7rem)] max-w-[1500px] px-4 pb-10 pt-6 md:px-7 md:pt-7">
-          {!clerkConfigured && <Alert className="mb-5 border-amber-300/70 bg-amber-50/70 text-amber-950 dark:bg-amber-950/20 dark:text-amber-100"><span className="mt-0.5 size-2 rounded-full bg-amber-500" /><AlertDescription className="text-xs"><strong>Local operator access</strong> — Clerk keys are not configured.</AlertDescription></Alert>}
           {children}
         </main>
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-4 text-[10px] text-muted-foreground md:px-7"><span>RoamNet Control Plane <span className="px-1">·</span> v1.8.2</span><span>Network status <Badge variant="secondary" className="ml-1 gap-1.5 text-[10px]"><span className="size-1.5 rounded-full bg-emerald-500" />Operational</Badge></span></footer>

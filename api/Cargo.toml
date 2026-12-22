@@ -7,9 +7,23 @@ description = "Roamnet core API - Clean Architecture / ports and adapters"
 [dependencies]
 async-trait = "0.1"
 axum = "0.8"
+aes-gcm = "0.10"
+argon2 = { version = "0.5", features = ["std"] }
+base64 = "0.22"
+jsonwebtoken = "9"
 serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "migrate"] }
+serde_json = "1"
+ipnet = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+hmac = "0.12"
+md-5 = "0.10"
+rand = "0.8"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [dev-dependencies]
-serde_json = "1"

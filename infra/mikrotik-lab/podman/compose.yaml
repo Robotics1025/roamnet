@@ -19,6 +19,11 @@ services:
       - ./postgres.env
     volumes:
       - roamnet-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roamnet -d roamnet"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
 
   freeradius:
@@ -33,16 +38,27 @@ services:
     command: ["radiusd", "-f", "-l", "stdout"]
     restart: unless-stopped
 
-  fastapi:
-    container_name: roamnet-fastapi
-    # Placeholder only: the repo plan uses Rust/Axum, not Python.
-    # Replace this image with the RoamNet Rust API image when it exists.
-    image: localhost/my-fastapi-api:1.0
+  api:
+    container_name: roamnet-api
+    build:
+      context: ../../..
+      dockerfile: api/Dockerfile
+    image: localhost/roamnet-api:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       roamnet-lab:
         ipv4_address: 10.99.3.12
     env_file:
-      - ./fastapi.env
+      - ./api.env
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
 
   routeros-mcp:

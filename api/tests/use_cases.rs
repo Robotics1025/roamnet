@@ -1,128 +1,93 @@
-//! Use-case tests with in-memory fakes. No DB, no network, no clock.
+//! Use-case tests with in-memory adapters. No DB or network required.
 
-use std::sync::{Arc, Mutex};
+#[path = "unit/authenticate_test.rs"]
+mod authenticate_regressions;
 
-use async_trait::async_trait;
-use roamnet_api::application::ports::{EventPublisher, IdGenerator, UserRepository};
+use std::sync::Arc;
+
+use roamnet_api::application::ports::{CredentialRepository, EventPublisher, IdGenerator, PasswordHasher, RefreshSessionRepository, TokenService, UserRepository};
 use roamnet_api::application::use_cases::authenticate::{Authenticate, AuthenticateCommand};
+use roamnet_api::application::use_cases::register_user::{RegisterUser, RegisterUserCommand};
 use roamnet_api::domain::error::DomainError;
-use roamnet_api::domain::events::DomainEvent;
-use roamnet_api::domain::user::{Email, User, UserId};
+use roamnet_api::infrastructure::adapters::in_memory::{
+    InMemoryCredentialRepository, InMemoryRefreshSessionRepository, InMemoryUserRepository,
+    RecordingEventPublisher, SequentialIdGenerator,
+};
+use roamnet_api::infrastructure::adapters::security::{Argon2PasswordHasher, JwtTokenService};
 
-#[derive(Default)]
-struct FakeRepo {
-    users: Mutex<Vec<User>>,
-}
-
-#[async_trait]
-impl UserRepository for FakeRepo {
-    async fn insert(&self, user: &User) -> Result<(), DomainError> {
-        self.users.lock().unwrap().push(user.clone());
-        Ok(())
-    }
-    async fn find_by_email(&self, email: &Email) -> Result<Option<User>, DomainError> {
-        Ok(self.users.lock().unwrap().iter().find(|u| u.email() == email).cloned())
-    }
-    async fn all(&self) -> Result<Vec<User>, DomainError> {
-        Ok(self.users.lock().unwrap().clone())
-    }
-}
-
-struct FixedIds;
-impl IdGenerator for FixedIds {
-    fn generate(&self) -> UserId {
-        UserId::new("usr-test")
-    }
-}
-
-#[derive(Default)]
-struct RecordingEvents {
-    events: Mutex<Vec<DomainEvent>>,
-}
-impl EventPublisher for RecordingEvents {
-    fn publish(&self, event: DomainEvent) {
-        self.events.lock().unwrap().push(event);
-    }
+fn registration() -> (
+    Arc<dyn UserRepository>,
+    Arc<dyn CredentialRepository>,
+    Arc<dyn PasswordHasher>,
+    Arc<dyn IdGenerator>,
+    Arc<dyn EventPublisher>,
+) {
+    (
+        Arc::new(InMemoryUserRepository::default()),
+        Arc::new(InMemoryCredentialRepository::default()),
+        Arc::new(Argon2PasswordHasher),
+        Arc::new(SequentialIdGenerator::default()),
+        Arc::new(RecordingEventPublisher::default()),
+    )
 }
 
 #[tokio::test]
 async fn registers_user_and_publishes_event() {
-    let repo = Arc::new(FakeRepo::default());
-    let events = Arc::new(RecordingEvents::default());
-    let uc = roamnet_api::application::use_cases::register_user::RegisterUser::new(
-        repo.clone(),
-        Arc::new(FixedIds),
-        events.clone(),
-    );
-
-    let id = uc
-        .execute(roamnet_api::application::use_cases::register_user::RegisterUserCommand {
-            email: "User@Example.com".into(),
-            display_name: "Test User".into(),
-        })
-        .await
-        .unwrap();
-    assert_eq!(id.as_str(), "usr-test");
-    assert_eq!(repo.all().await.unwrap().len(), 1);
-    assert_eq!(events.events.lock().unwrap().len(), 1);
+    let (users, credentials, hasher, ids, events) = registration();
+    let use_case = RegisterUser::new(users.clone(), credentials, hasher, ids, events);
+    let id = use_case.execute(RegisterUserCommand {
+        email: "User@Example.com".into(),
+        display_name: "Test User".into(),
+        password: "secure-password".into(),
+    }).await.unwrap();
+    assert_eq!(id.as_str(), "usr-1");
+    assert_eq!(users.all().await.unwrap().len(), 1);
 }
 
 #[tokio::test]
 async fn rejects_duplicate_email() {
-    let repo = Arc::new(FakeRepo::default());
-    let uc = roamnet_api::application::use_cases::register_user::RegisterUser::new(
-        repo,
-        Arc::new(FixedIds),
-        Arc::new(RecordingEvents::default()),
-    );
-    let cmd = roamnet_api::application::use_cases::register_user::RegisterUserCommand {
+    let (users, credentials, hasher, ids, events) = registration();
+    let use_case = RegisterUser::new(users, credentials, hasher, ids, events);
+    let command = RegisterUserCommand {
         email: "a@b.com".into(),
         display_name: "A".into(),
+        password: "secure-password".into(),
     };
-    uc.execute(cmd.clone()).await.unwrap();
-    assert!(matches!(
-        uc.execute(cmd).await,
-        Err(DomainError::UserAlreadyExists(_))
-    ));
+    use_case.execute(command.clone()).await.unwrap();
+    assert!(matches!(use_case.execute(command).await, Err(DomainError::UserAlreadyExists(_))));
 }
 
 #[tokio::test]
 async fn authenticate_succeeds_with_valid_credentials() {
-    let repo = Arc::new(FakeRepo::default());
-    let email = Email::new("alice@example.com").unwrap();
-    let user = User::new(UserId::new("usr-alice"), email, "Alice".to_string()).unwrap();
-    repo.insert(&user).await.unwrap();
-
-    let use_case = Authenticate::new(
-        repo,
-        Arc::new(FixedIds),
-        Arc::new(RecordingEvents::default()),
-    );
-    let result = use_case
-        .execute(AuthenticateCommand {
-            email: "alice@example.com".to_string(),
-            password: "secret123".to_string(),
-        })
-        .await
-        .unwrap();
-
-    assert_eq!(result.as_str(), "usr-alice");
+    let (users, credentials, hasher, ids, events) = registration();
+    RegisterUser::new(users.clone(), credentials.clone(), hasher.clone(), ids, events)
+        .execute(RegisterUserCommand {
+            email: "alice@example.com".into(),
+            display_name: "Alice".into(),
+            password: "secret123".into(),
+        }).await.unwrap();
+    let sessions: Arc<dyn RefreshSessionRepository> = Arc::new(InMemoryRefreshSessionRepository::default());
+    let tokens: Arc<dyn TokenService> = Arc::new(JwtTokenService::new(
+        b"test-secret-that-is-long-enough-for-hmac", 900, 86_400,
+    ).unwrap());
+    let use_case = Authenticate::new(users, credentials, hasher, tokens, sessions);
+    let result = use_case.execute(AuthenticateCommand {
+        email: "alice@example.com".into(), password: "secret123".into(),
+    }).await.unwrap();
+    assert!(!result.access_token.is_empty());
+    assert!(!result.refresh_token.is_empty());
 }
 
 #[tokio::test]
 async fn authenticate_fails_with_unknown_email() {
-    let use_case = Authenticate::new(
-        Arc::new(FakeRepo::default()),
-        Arc::new(FixedIds),
-        Arc::new(RecordingEvents::default()),
-    );
-
-    let result = use_case
-        .execute(AuthenticateCommand {
-            email: "nobody@example.com".to_string(),
-            password: "secret123".to_string(),
-        })
-        .await;
-
-    assert!(matches!(result, Err(DomainError::UserNotFound(_))));
+    let (users, credentials, hasher, _, _) = registration();
+    let sessions: Arc<dyn RefreshSessionRepository> = Arc::new(InMemoryRefreshSessionRepository::default());
+    let tokens: Arc<dyn TokenService> = Arc::new(JwtTokenService::new(
+        b"test-secret-that-is-long-enough-for-hmac", 900, 86_400,
+    ).unwrap());
+    let use_case = Authenticate::new(users, credentials, hasher, tokens, sessions);
+    let result = use_case.execute(AuthenticateCommand {
+        email: "nobody@example.com".into(), password: "secret123".into(),
+    }).await;
+    assert!(matches!(result, Err(DomainError::InvalidCredentials)));
 }

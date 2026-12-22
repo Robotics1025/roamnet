@@ -4,15 +4,15 @@ An isolated RouterOS test environment on an Ubuntu 24.04 laptop:
 
 - **CHR VM** (KVM/libvirt): RouterOS 7.24.8 long-term, three isolated host-only networks.
 - **MikroTik MCP** (RexGuard): stdio MCP server, connected to OpenCode.
-- **Podman services**: FreeRADIUS, PostgreSQL, MCP container, and a FastAPI placeholder using an existing local image (replace with the Rust Axum API from `PLAN.md` when available).
+- **Podman services**: FreeRADIUS, PostgreSQL, MCP container, and the Rust/Axum API built from this repository. The Go RouterOS provisioning agent is built separately and is never started automatically by the lab.
 
 All lab traffic stays in `10.99.0.0/16`; no lab port is published to your home/Wi-Fi network.
 
 ## Quick start
 
 ```bash
-~/roamnet-lab/scripts/lab-up.sh          # start everything
-~/roamnet-lab/scripts/lab-down.sh        # stop everything (keeps data)
+ROAMNET_SOURCE_DIR="$PWD" ~/roamnet-lab/scripts/lab-up.sh  # build API and start the isolated lab
+~/roamnet-lab/scripts/lab-down.sh                         # stop everything (keeps data)
 ```
 
 ## Layout

@@ -5,6 +5,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Robotics1025/roamnet/agent/internal/adapters/routeros"
@@ -20,12 +21,29 @@ func env(key, fallback string) string {
 	return fallback
 }
 
+func requiredEnv(key string) string {
+	var value string
+	if path := os.Getenv(key + "_FILE"); path != "" {
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			log.Fatalf("unable to read secret file configured by %s_FILE", key)
+		}
+		value = strings.TrimSpace(string(contents))
+	} else {
+		value = os.Getenv(key)
+	}
+	if value == "" {
+		log.Fatalf("required configuration %s (or %s_FILE) is missing", key, key)
+	}
+	return value
+}
+
 func main() {
-	router, err := domain.NewRouter(env("ROAMNET_ROUTER_ID", "roamnet-chr"), env("ROAMNET_ROUTER_ADDRESS", "https://10.99.0.2"))
+	router, err := domain.NewRouter(requiredEnv("ROAMNET_ROUTER_ID"), requiredEnv("ROAMNET_ROUTER_ADDRESS"))
 	if err != nil {
 		log.Fatal(err)
 	}
-	user, err := domain.NewHotspotUser(env("ROAMNET_TEST_USER", "agent-test"), env("ROAMNET_TEST_PASSWORD", ""), "default")
+	user, err := domain.NewHotspotUser(requiredEnv("ROAMNET_TEST_USER"), requiredEnv("ROAMNET_TEST_PASSWORD"), "default")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -34,8 +52,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	ros := routeros.New(router.Address, env("ROAMNET_ROUTER_USER", "mcp-admin"), env("ROAMNET_ROUTER_PASSWORD", ""))
-	sink := telemetry.New(env("ROAMNET_API_URL", "http://127.0.0.1:3000"), env("ROAMNET_AGENT_API_KEY", ""))
+	apiKey := requiredEnv("ROAMNET_AGENT_API_KEY")
+	if len(apiKey) < 32 {
+		log.Fatal("ROAMNET_AGENT_API_KEY must be at least 32 characters")
+	}
+	ros := routeros.New(router.Address, requiredEnv("ROAMNET_ROUTER_USER"), requiredEnv("ROAMNET_ROUTER_PASSWORD"))
+	sink := telemetry.New(requiredEnv("ROAMNET_API_URL"), apiKey)
 	uc := usecases.NewApplyProvisioning(ros, sink)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

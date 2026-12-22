@@ -24,5 +24,10 @@ A centralized roaming Wi-Fi billing and VPN platform.
 | `infra/mikrotik-lab/` | Isolated CHR/FreeRADIUS/PostgreSQL lab and host-resource MCP servers. |
 | `PLAN.md` | Architecture and implementation plan. |
 
-Both services currently use in-memory/fake adapters at the outer boundary so they run and test
-without external systems. The SQLx/PostgreSQL and real RouterOS adapters are next.
+The API supports PostgreSQL-backed persistence when `ROAMNET_DATABASE_URL` is configured; without it,
+it intentionally runs with in-memory adapters for local tests. The lab Compose configuration builds
+and runs the API on the existing isolated network without publishing management ports. The Go agent
+image is built separately and is not auto-started because it applies router changes.
+
+Run `./scripts/test.sh` to format/test/build both services, and `./scripts/build-images.sh` to build
+the API and agent images. See `api/README.md` for the HTTP security model and secret setup.

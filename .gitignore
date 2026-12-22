@@ -1,0 +1,13 @@
+# Runtime credentials and generated lab configuration
+.env
+.env.*
+**/*.env
+**/*.env.*
+!**/*.env.example
+!**/*.env.sample
+
+# Build output
+/target/
+**/target/
+**/node_modules/
+**/dist/

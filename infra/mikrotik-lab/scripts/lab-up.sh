@@ -2,6 +2,11 @@
 # Start the complete RoamNet lab. Idempotent; only touches roamnet-* resources.
 set -euo pipefail
 LAB_DIR="/home/robotics1025/roamnet-lab"
+REPO_DIR="${ROAMNET_SOURCE_DIR:-$(pwd)}"
+if [[ ! -f "${REPO_DIR}/api/Dockerfile" ]]; then
+  echo "Set ROAMNET_SOURCE_DIR to the RoamNet source repository" >&2
+  exit 1
+fi
 
 echo "[1/6] libvirtd and isolated networks"
 sudo -n systemctl start libvirtd
@@ -30,7 +35,13 @@ podman run --replace -d --name roamnet-postgres \
   --env-file "${LAB_DIR}/podman/postgres.env" \
   -v roamnet-postgres-data:/var/lib/postgresql/data:Z \
   --restart unless-stopped \
+  --health-cmd 'pg_isready -U roamnet -d roamnet' \
+  --health-interval 10s --health-timeout 3s --health-retries 5 \
   docker.io/library/postgres:17
+
+until podman exec roamnet-postgres pg_isready -U roamnet -d roamnet >/dev/null 2>&1; do
+  sleep 2
+done
 
 podman run --replace -d --name roamnet-freeradius \
   --network roamnet-lab --ip 10.99.3.10 \
@@ -41,12 +52,15 @@ podman run --replace -d --name roamnet-freeradius \
   docker.io/freeradius/freeradius-server:3.2.11-alpine \
   radiusd -f -l stdout
 
-# Placeholder backend; replace with the Rust/Axum API image from PLAN.md when available.
-podman run --replace -d --name roamnet-fastapi \
+# Build the API from this checkout; its service port is not published to the host.
+podman build -t localhost/roamnet-api:latest -f "${REPO_DIR}/api/Dockerfile" "${REPO_DIR}"
+podman run --replace -d --name roamnet-api \
   --network roamnet-lab --ip 10.99.3.12 \
-  --env-file "${LAB_DIR}/podman/fastapi.env" \
+  --env-file "${LAB_DIR}/podman/api.env" \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+  --security-opt no-new-privileges --cap-drop=ALL \
   --restart unless-stopped \
-  localhost/my-fastapi-api:1.0
+  localhost/roamnet-api:latest
 
 podman run --replace -d --name roamnet-mcp \
   --network roamnet-lab --ip 10.99.3.13 \
