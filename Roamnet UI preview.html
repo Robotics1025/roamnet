@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Roamnet UI preview</title>
+<meta name="claude:search" content="A clickable preview of the Roamnet operator console for a roaming VPN: a dark glass dashboard with an orange frame, rounded icon rail, pill traffic bars, capacity ring, exit nodes, tunnels, bundles and customers. Sample data.">
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}*{box-sizing:border-box}
+body{margin:0;background:#E95420;color:#fff;font:15px/1.4 Urbanist,system-ui,sans-serif}
+.app{margin:clamp(0px,3vw,40px);min-height:calc(100vh - 80px);background:linear-gradient(170deg,#4a2a33,#2c1a2c 45%,#0f1a36);padding:14px;display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px}
+.rail{background:#0000002e;border-radius:40px;display:flex;flex-direction:column;align-items:center;gap:16px;padding:22px 0}
+.rail .logo{font-size:34px;font-weight:600;color:#E95420;margin-bottom:auto}.rail a:last-child{margin-top:auto}
+.rail a,.round{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;text-decoration:none;flex:none}.rail a.on{background:#E95420}.round{background:#ffffff14}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-content:start}
+.p{grid-column:span 4;background:#0e0a1c59;border-radius:36px;padding:28px;overflow-x:auto}.s8{grid-column:span 8}.s5{grid-column:span 5}.s3{grid-column:span 3}.s12{grid-column:span 12}
+.top{display:flex;gap:10px;align-items:center;padding:14px 18px}
+input{font:inherit;color:#fff;background:#ffffff14;border:0;border-radius:99px;padding:14px 22px;width:100%;max-width:440px}
+h2{margin:0;font-size:16px;font-weight:500}.n{font-size:42px;font-weight:500;line-height:1.2}.n small,.o{color:#ff7a47;font-size:15px;margin-left:8px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+button,.pill{font:inherit;color:#fff;border:1px solid #ffffff40;background:none;border-radius:99px;padding:11px 20px;cursor:pointer}
+button.f{background:#E95420;border-color:#E95420}
+.chart{display:grid;grid-template-columns:repeat(7,1fr);height:270px;margin-top:20px;min-width:420px}
+.col{position:relative;border-left:1px dashed #ffffff1c;cursor:pointer}.col:before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed #ffffff55}
+.col i,.col u{position:absolute;left:3px;right:3px}.col i{bottom:50%;border-radius:99px 99px 0 0;background:linear-gradient(#ff7a47,#ff7a4710)}
+.col u{top:50%;border-radius:0 0 99px 99px;background:linear-gradient(#8b3fd010,#a34be0)}.col.on i{background:linear-gradient(#ff7a47,#d2559a)}.col.on u{background:linear-gradient(#d2559a,#a94fe8)}
+.col span{position:absolute;bottom:-4px;width:100%;text-align:center;color:#ffffffb0}
+.card{background:#E95420;border-radius:26px;padding:24px;margin:22px 0;min-height:200px;display:flex;flex-direction:column;justify-content:space-between;background-image:linear-gradient(115deg,#0000 50%,#ffffff40 50% 68%,#0000 68%)}
+.acts{display:flex;justify-content:space-between;text-align:center;font-size:13px}.acts .round{margin:0 auto 6px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.t{background:#ffffff12;border-radius:26px;padding:20px}
+.ring{width:210px;height:210px;border-radius:50%;margin:22px auto;background:conic-gradient(#E95420 49%,#ffffff26 0);display:grid;place-items:center}
+.ring div{width:174px;height:174px;border-radius:50%;background:#171127;display:grid;place-content:center;text-align:center}
+table{width:100%;border-collapse:collapse;white-space:nowrap;margin-top:10px}th,td{text-align:left;padding:15px 10px;border-bottom:1px solid #ffffff14}th{color:#ffffff80;font-weight:400}
+.av{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#ffffff1a;margin-right:10px}
+@media (max-width:1050px){.p{grid-column:span 12;border-radius:26px;padding:20px}.top{padding:10px}}
+@media (max-width:640px){.app{grid-template-columns:minmax(0,1fr);margin:0;padding:8px}.rail{flex-direction:row;overflow-x:auto;padding:6px}.rail .logo{display:none}.rail a:last-child{margin:0}.tiles{grid-template-columns:1fr}}
+.dim{color:#ffffff80}.tag{font-size:12px;padding:4px 10px;border-radius:99px;background:#0E8420}.tag.y{background:#F99B11;color:#2C001E}.tag.r{background:#C7162B}
+.track{display:inline-block;width:80px;height:6px;border-radius:9px;background:#ffffff22;overflow:hidden;margin-right:8px;vertical-align:middle}.track b{display:block;height:100%;background:#E95420}
+.line{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid #ffffff14}.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.act{border:0;padding:0;font-size:13px}dialog{color:#fff;background:#24162c;border:0;border-radius:28px;padding:26px;width:min(480px,92vw)}dialog::backdrop{background:#000a}dialog input{margin-bottom:10px}pre{white-space:pre-wrap;background:#2C001E;padding:14px;border-radius:14px}
+</style></head><body><div id="root"></div>
+<script>
+const P={overview:["Overview","M3 11l9-8 9 8v10H3z"],routers:["Exit Nodes","M4 14h16v6H4zM8 10a6 6 0 018 0M5 7a10 10 0 0114 0"],sessions:["Active Tunnels","M3 12h4l3-7 4 14 3-7h4"],bundles:["Data Bundles","M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"],customers:["Customers","M12 11a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0"]};
+const icon=d=>`<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`,who=n=>`<span class="av">${n[0]}</span>${n}`;
+const panel=(c,b)=>`<section class="p ${c}">${b}</section>`;
+const table=(t,h,r)=>panel("s12",`<h2>${t}</h2><table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${r.map(c=>`<tr class="row">${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table>`);
+const days=[["Mon",30,14],["Tue",52,20],["Wed",44,38],["Thu",70,28],["Fri",48,32],["Sat",66,18],["Sun",38,12]];
+const act=(n,d,s)=>`<button class="act" data-say="${s}"><span class="round">${icon(d)}</span>${n}</button>`;
+const bar=(a,b,u="")=>`<span class="track"><b style="width:${a/b*100}%"></b></span>${a} / ${b}${u}`;
+const tag=(s,c="g")=>`<span class="tag ${c}">${s}</span>`;
+const kpi=a=>a.map(([t,v,d])=>panel("s3",`<h2>${t}</h2><div class="n">${v}</div><span class="dim">${d}</span>`)).join("");
+const rows=a=>a.map(([x,y])=>`<div class="line"><span>${x}</span><span>${y}</span></div>`).join("");
+const tabs=a=>`<div class="tabs">${a.map((x,i)=>`<button data-f="${i?x:""}" class="${i?"":"f"}">${x}</button>`).join("")}</div>`;
+const R=[["kla-core-01","Savannah Fiber, Kampala",tag("Online"),18,50,100,23,"12s ago"],["ebb-edge-02","Entebbe",tag("Attention","y"),46,50,50,87,"40s ago"],["jja-edge-01","Jinja",tag("Offline","r"),0,30,30,0,"2h ago"]];
+const feed=rows([["kla-core-01",tag("Online")+" 100 Mbps"],["ebb-edge-02",tag("Attention","y")+" 50 Mbps"],["jja-edge-01",tag("Offline","r")+" 2h ago"]]);
+const V={
+overview:()=>kpi([["Exit capacity","180 Mbps","across 3 routers"],["Online exit nodes","2 / 3","1 offline"],["Active tunnels","64","+8 today"],["Active bundles","112","+5 today"]])+
+panel("s8",`<div class="head"><div><h2>Network traffic this week</h2><div class="n">448 GB<small>+12%</small></div></div><span class="pill"><span class="o">Download</span> &nbsp; <span style="color:#b57bff">Upload</span></span></div><svg viewBox="0 0 600 230" width="100%" role="img" aria-label="Daily download and upload in GB, Monday to Sunday">${[[0,200],[20,140],[40,80],[60,20]].map(([v,y])=>`<path d="M35 ${y}H590" stroke="#ffffff1c"/><text x="0" y="${y+4}" fill="#ffffff80" font-size="12">${v}</text>`).join("")}${[[[32,44,40,58,48,60,38],"#ff7a47"],[[14,18,20,23,22,19,12],"#b57bff"]].map(([a,c])=>`<polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${a.map((v,i)=>`${50+i*87},${200-v*3}`).join(" ")}"/>${a.map((v,i)=>`<circle cx="${50+i*87}" cy="${200-v*3}" r="4" fill="${c}"><title>${v} GB</title></circle>`).join("")}`).join("")}${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((d,i)=>`<text x="${50+i*87}" y="224" text-anchor="middle" fill="#ffffffb0" font-size="13">${d}</text>`).join("")}</svg>`)+
+panel("",`<div class="head"><h2>WireGuard hub</h2><span class="dim">10.200.0.1/16</span></div><div class="card"><span>Money collected this month</span><div><div class="n">UGX 1,480,000</div>UGX 85,000 today</div></div><div class="acts">${act("Add router","M12 5v14M5 12h14","")}${act("Tunnels","M3 12h4l3-7 4 14 3-7h4","")}${act("Bundles","M4 7h16v12H4z","")}${act("Customers","M12 11a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0","")}</div>`)+
+panel("",`<h2>Exit-node load</h2><span class="dim">Customers connected, out of each router’s maximum</span>${rows(R.map(r=>[r[0],bar(r[3],r[4])]))}`)+
+panel("",`<h2>Network health</h2><div class="ring" style="background:conic-gradient(#E95420 67%,#ffffff26 0)"><div>Online and eligible<div class="n">67%</div></div></div><div style="text-align:center">Fleet peers ${bar(64,130)}</div>`)+
+panel("",`<h2>Router activity</h2>${feed}<h2 style="margin-top:22px">Site distribution</h2>${rows([["Kampala",bar(18,64)],["Entebbe",bar(46,64)],["Jinja",bar(0,64)]])}`),
+routers:()=>kpi([["Total exit nodes",3,"1 offline"],["Online and eligible",2,"of 3"],["Bandwidth","180 Mbps","total"],["Peers","64 / 130","49% used"]])+
+panel("s12",`<div class="head">${tabs(["All","Online","Attention","Offline"])}<button class="f" data-say="add">Add exit router</button></div><table><tr>${["Router and site","Health","WAN / WG","Peer load","Bandwidth","CPU","Heartbeat",""].map(h=>`<th>${h}</th>`).join("")}</tr>${R.map(([n,s,t,a,b,m,c,h])=>`<tr class="row"><td>${who(n)} <span class="dim">${s}</span></td><td>${t}</td><td>${a?tag("Up")+" "+tag("Up"):tag("Down","r")+" "+tag("Down","r")}</td><td>${bar(a,b)}</td><td>${m} Mbps</td><td>${c}%</td><td>${h}</td><td><button data-say="rsc">Bootstrap .rsc</button></td></tr>`).join("")}</table>`),
+sessions:()=>kpi([["Active tunnels",64,"live now"],["Data transferred","38.2 GB","today"],["Peak exit node","ebb-edge-02","46 peers"],["Average per tunnel","597 MB","today"]])+table("Active tunnels",["Customer","Exit router","Tunnel IP","Data used","Started","Status",""],[["Sarah N.","kla-core-01","10.200.1.14","412 MB","09:12"],["Brian O.","ebb-edge-02","10.200.2.31","1.3 GB","08:47"],["Grace A.","kla-core-01","10.200.1.22","96 MB","10:03"]].map(r=>[who(r[0]),...r.slice(1),tag("Active"),"<button data-off>Disconnect</button>"])),
+bundles:()=>[["1 GB Daily","5,000","1 GB","24 hours","10 Mbps","Active"],["5 GB Weekly","18,000","5 GB","7 days","15 Mbps","Active"],["20 GB Monthly","60,000","20 GB","30 days","20 Mbps","Draft"]].map(([n,p,a,d,s,st])=>panel("",`<div class="head"><h2>${n}</h2>${tag(st,st==="Draft"?"y":"g")}</div><div class="card">UGX<div class="n">${p}</div></div>${rows([["Data allowance",a],["Duration",d],["Speed limit",s]])}`)).join("")+panel("s12",`<button class="f" data-say="plan">Create bundle</button>`),
+customers:()=>kpi([["Customers",3,"registered"],["Active",1,"with data"],["Exhausted",1,"out of data"],["Expired",1,"bundle ended"]])+panel("s12",`${tabs(["All","Active","Exhausted","Expired"])}<table><tr>${["Customer","Active bundle","Usage","Status","Joined"].map(h=>`<th>${h}</th>`).join("")}</tr>${[["Sarah N.","sarah@example.com","1 GB Daily",.4,1,"Active","g","3 Dec"],["Brian O.","brian@example.com","5 GB Weekly",5,5,"Exhausted","y","18 Nov"],["Grace A.","grace@example.com","20 GB Monthly",7,20,"Expired","r","2 Oct"]].map(([n,e,p,a,b,s,c,j])=>`<tr class="row"><td>${who(n)} <span class="dim">${e}</span></td><td>${p}</td><td>${bar(a,b," GB")}</td><td>${tag(s,c)}</td><td>${j}</td></tr>`).join("")}</table>`)};
+const field=a=>a.map(x=>`<input placeholder="${x}" aria-label="${x}">`).join("");
+const DLG={add:["Add exit router",field(["Name","Site","Model","Management IP","Max peers","Bandwidth (Mbps)"])+`<button class="f" data-say="rsc">Generate configuration</button>`],rsc:["Bootstrap script",`<pre># Sample only. The real script comes from your API.\n/interface wireguard add name=wg-roamnet</pre><p>1. Copy the script. 2. Paste it into the MikroTik terminal and press Enter. 3. Wait for the router to connect.</p><p><button class="f" data-copy>Copy script</button> <span class="tag y">Waiting for first heartbeat</span></p>`],plan:["Create bundle",field(["Name","Price (UGX)","Data (GB)","Duration (hours)","Speed (Mbps)"])]};
+function draw(){const k=V[location.hash.slice(1)]?location.hash.slice(1):"overview";
+root.innerHTML=`<div class="app"><nav class="rail"><span class="logo">r</span>${Object.entries(P).map(([p,[n,d]])=>`<a href="#${p}" title="${n}" aria-label="${n}" class="${p===k?"on":""}">${icon(d)}</a>`).join("")}<a href="#overview" title="About" aria-label="About">${icon("M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7h.01")}</a></nav><main><div class="p s12 top"><input id="q" aria-label="Search" placeholder="Search"><span style="margin-left:auto" class="round">${icon("M12 15a3 3 0 100-6 3 3 0 000 6zM12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2")}</span><span class="round">${icon("M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4")}</span><span class="round">OP</span></div>${V[k]()}</main></div>`}
+document.addEventListener("input",e=>{if(e.target.id==="q")document.querySelectorAll("tr.row").forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
+document.addEventListener("click",e=>{const c=e.target.closest(".col");if(c){document.querySelectorAll(".col").forEach(x=>x.classList.toggle("on",x===c));tip.textContent=c.dataset.tip}
+const b=e.target.closest("[data-off]");if(b){if(b.textContent==="Disconnect")b.textContent="Confirm disconnect";else b.closest("tr").remove()}});
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+if("f" in b.dataset){b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("f",x===b));document.querySelectorAll("tr.row").forEach(r=>r.hidden=!!b.dataset.f&&!r.querySelector("td:nth-child("+(location.hash==="#routers"?2:4)+")").textContent.includes(b.dataset.f))}
+if(b.classList.contains("act")){const t=b.textContent;if(t==="Add router")open_("add");else location.hash={Tunnels:"sessions",Bundles:"bundles",Customers:"customers"}[t]}
+else if(DLG[b.dataset.say])open_(b.dataset.say)});
+function open_(k){const name=document.querySelector('dialog input[aria-label="Name"]')?.value;document.querySelectorAll("dialog").forEach(x=>x.remove());const d=document.createElement("dialog");d.innerHTML=`<h2>${DLG[k][0]}</h2>${DLG[k][1]}<form method="dialog"><button>Close</button></form>`;if(name&&k==="rsc")d.querySelector("pre").prepend("# Router: "+name+"\n");d.addEventListener("click",e=>{if("copy" in e.target.dataset)navigator.clipboard.writeText(d.querySelector("pre").textContent).then(()=>e.target.textContent="Copied",()=>e.target.textContent="Select the text to copy")});document.body.append(d);d.onclose=()=>d.remove();d.showModal()}
+addEventListener("hashchange",draw);draw();
+</script></body></html>

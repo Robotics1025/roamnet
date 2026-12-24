@@ -36,6 +36,15 @@ services:
       - ./generated/clients.conf:/opt/etc/raddb/clients.conf:ro,Z
       - ./generated/users:/opt/etc/raddb/mods-config/files/authorize:ro,Z
     command: ["radiusd", "-f", "-l", "stdout"]
+    healthcheck:
+      test: ["CMD-SHELL", "pidof radiusd || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
 
   api:

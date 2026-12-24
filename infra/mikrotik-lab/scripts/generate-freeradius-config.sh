@@ -29,7 +29,7 @@ client host-forward {
 }
 client localhost {
     ipaddr = 127.0.0.1
-    secret = testing123
+    secret = ${FREERADIUS_SECRET}
     shortname = localhost
 }
 EOF

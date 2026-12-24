@@ -6,25 +6,27 @@ LAB_DIR="/home/robotics1025/roamnet-lab"
 source "${LAB_DIR}/etc/secrets.env"
 
 umask 077
-for name in ROAMNET_AGENT_API_KEY ROAMNET_ADMIN_TOKEN ROAMNET_CUSTOMER_TOKEN ROAMNET_JWT_SECRET; do
+for name in ROAMNET_AGENT_API_KEY ROAMNET_JWT_SECRET; do
   value="${!name:-}"
   if [[ ${#value} -lt 32 ]]; then
     echo "${name} must be present and at least 32 characters in etc/secrets.env" >&2
     exit 1
   fi
 done
+if [[ "${ROAMNET_AGENT_API_KEY}" == "${ROAMNET_JWT_SECRET}" ]]; then
+  echo "ROAMNET_AGENT_API_KEY and ROAMNET_JWT_SECRET must be distinct" >&2
+  exit 1
+fi
+if [[ ${#FREERADIUS_SECRET} -lt 16 ]]; then
+  echo "FREERADIUS_SECRET must be at least 16 characters in etc/secrets.env" >&2
+  exit 1
+fi
 bootstrap_password="${ROAMNET_BOOTSTRAP_ADMIN_PASSWORD:-}"
 if [[ -n "${ROAMNET_BOOTSTRAP_ADMIN_EMAIL:-}" || -n "$bootstrap_password" ]]; then
   if [[ -z "${ROAMNET_BOOTSTRAP_ADMIN_EMAIL:-}" || ${#bootstrap_password} -lt 12 ]]; then
     echo "Bootstrap admin email and password (at least 12 characters) must both be set in etc/secrets.env" >&2
     exit 1
   fi
-fi
-if [[ "${ROAMNET_AGENT_API_KEY}" == "${ROAMNET_ADMIN_TOKEN}" \
-   || "${ROAMNET_AGENT_API_KEY}" == "${ROAMNET_CUSTOMER_TOKEN}" \
-   || "${ROAMNET_ADMIN_TOKEN}" == "${ROAMNET_CUSTOMER_TOKEN}" ]]; then
-  echo "API credentials must be distinct" >&2
-  exit 1
 fi
 
 export POSTGRES_PASSWORD
@@ -38,9 +40,8 @@ cat > "${LAB_DIR}/podman/api.env" <<EOF
 ROAMNET_BIND_ADDR=0.0.0.0:3000
 ROAMNET_DATABASE_URL=${DATABASE_URL}
 ROAMNET_AGENT_API_KEY=${ROAMNET_AGENT_API_KEY}
-ROAMNET_ADMIN_TOKEN=${ROAMNET_ADMIN_TOKEN}
-ROAMNET_CUSTOMER_TOKEN=${ROAMNET_CUSTOMER_TOKEN}
 ROAMNET_JWT_SECRET=${ROAMNET_JWT_SECRET}
+ROAMNET_RADIUS_SECRET=${FREERADIUS_SECRET}
 ROAMNET_BOOTSTRAP_ADMIN_EMAIL=${ROAMNET_BOOTSTRAP_ADMIN_EMAIL:-}
 ROAMNET_BOOTSTRAP_ADMIN_PASSWORD=${ROAMNET_BOOTSTRAP_ADMIN_PASSWORD:-}
 ROAMNET_CORS_ORIGINS=${ROAMNET_CORS_ORIGINS:-http://localhost:3000}
@@ -58,5 +59,8 @@ MIKROTIK_TLS=${MIKROTIK_TLS}
 MIKROTIK_INSECURE=${MIKROTIK_INSECURE}
 MIKROTIK_READ_ONLY=${MIKROTIK_READ_ONLY}
 EOF
+if [[ -n "${ROAMNET_PUBLIC_API_URL:-}" ]]; then
+  printf 'ROAMNET_PUBLIC_API_URL=%s\n' "${ROAMNET_PUBLIC_API_URL}" >> "${LAB_DIR}/podman/api.env"
+fi
 chmod 0600 "${LAB_DIR}/podman/postgres.env" "${LAB_DIR}/podman/api.env" "${LAB_DIR}/podman/routeros-mcp.env"
 echo "Generated podman/postgres.env, api.env, routeros-mcp.env (all 0600)"
