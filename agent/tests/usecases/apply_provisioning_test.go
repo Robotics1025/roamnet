@@ -30,6 +30,11 @@ func (f *fakeGateway) ApplyQueue(_ context.Context, _ domain.Router, _ domain.Qu
 	return nil
 }
 
+func (f *fakeGateway) RevokeHotspotUser(_ context.Context, _ domain.Router, _ string) error {
+	return nil
+}
+func (f *fakeGateway) RevokeQueue(_ context.Context, _ domain.Router, _ string) error { return nil }
+
 type fakeSink struct {
 	calls int
 }

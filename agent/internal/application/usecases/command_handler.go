@@ -23,8 +23,8 @@ func NewCommandHandler(router domain.Router, gateway ports.RouterGateway) *Comma
 }
 
 func (h *CommandHandler) ApplyProvisioning(ctx context.Context, command ports.ProvisioningCommand) error {
-	if strings.TrimSpace(command.UserID) == "" || strings.TrimSpace(command.SubscriptionID) == "" || command.VPNSource != rustWireGuardSource {
-		return fmt.Errorf("user, subscription, and supported VPN source are required")
+	if strings.TrimSpace(command.RouterID) != h.router.ID || strings.TrimSpace(command.UserID) == "" || strings.TrimSpace(command.SubscriptionID) == "" || command.VPNSource != rustWireGuardSource {
+		return fmt.Errorf("matching router, user, subscription, and supported VPN source are required")
 	}
 	user, err := domain.NewHotspotUser(command.HotspotUsername, command.HotspotPassword, command.HotspotProfile)
 	if err != nil {
@@ -44,8 +44,8 @@ func (h *CommandHandler) ApplyProvisioning(ctx context.Context, command ports.Pr
 }
 
 func (h *CommandHandler) RevokeProvisioning(ctx context.Context, command ports.RevokeCommand) error {
-	if strings.TrimSpace(command.SubscriptionID) == "" || strings.TrimSpace(command.HotspotUsername) == "" || strings.TrimSpace(command.QueueTarget) == "" || command.VPNSource != rustWireGuardSource {
-		return fmt.Errorf("subscription, resource identities, and supported VPN source are required")
+	if strings.TrimSpace(command.RouterID) != h.router.ID || strings.TrimSpace(command.SubscriptionID) == "" || strings.TrimSpace(command.HotspotUsername) == "" || strings.TrimSpace(command.QueueTarget) == "" || command.VPNSource != rustWireGuardSource {
+		return fmt.Errorf("matching router, subscription, resource identities, and supported VPN source are required")
 	}
 	if err := h.gateway.RevokeHotspotUser(ctx, h.router, command.HotspotUsername); err != nil {
 		return fmt.Errorf("revoke hotspot user: %w", err)

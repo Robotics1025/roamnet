@@ -19,8 +19,9 @@ type RouterGateway interface {
 // VPN is provisioned by the Rust API; the explicit source marker prevents the agent
 // from guessing or synthesizing VPN credentials.
 type ProvisioningCommand struct {
-	UserID         string `json:"user_id"`
-	SubscriptionID string `json:"subscription_id"`
+	RouterID        string `json:"router_id"`
+	UserID          string `json:"user_id"`
+	SubscriptionID  string `json:"subscription_id"`
 	HotspotUsername string `json:"hotspot_username"`
 	HotspotPassword string `json:"hotspot_password"`
 	HotspotProfile  string `json:"hotspot_profile"`
@@ -31,7 +32,8 @@ type ProvisioningCommand struct {
 
 // RevokeCommand carries the resource identities needed to revoke without guessing.
 type RevokeCommand struct {
-	SubscriptionID string `json:"subscription_id"`
+	RouterID        string `json:"router_id"`
+	SubscriptionID  string `json:"subscription_id"`
 	HotspotUsername string `json:"hotspot_username"`
 	QueueTarget     string `json:"queue_target"`
 	VPNSource       string `json:"vpn_source"`

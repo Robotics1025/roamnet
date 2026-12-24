@@ -73,7 +73,7 @@ func (s *HTTPServer) provision(w http.ResponseWriter, r *http.Request) {
 	req.QueueTarget = strings.TrimSpace(req.QueueTarget)
 	req.QueueMaxLimit = strings.TrimSpace(req.QueueMaxLimit)
 	req.VPNSource = strings.TrimSpace(req.VPNSource)
-	if req.UserID == "" || req.SubscriptionID == "" || req.HotspotUsername == "" || req.HotspotPassword == "" || req.HotspotProfile == "" || req.QueueTarget == "" || req.QueueMaxLimit == "" || req.VPNSource != "rust_wireguard" {
+	if req.RouterID == "" || req.UserID == "" || req.SubscriptionID == "" || req.HotspotUsername == "" || req.HotspotPassword == "" || req.HotspotProfile == "" || req.QueueTarget == "" || req.QueueMaxLimit == "" || req.VPNSource != "rust_wireguard" {
 		writeJSON(w, http.StatusBadRequest, commandResponse{Error: "complete provisioning payload and vpn_source=rust_wireguard are required"})
 		return
 	}
@@ -91,7 +91,7 @@ func (s *HTTPServer) revoke(w http.ResponseWriter, r *http.Request) {
 	req.HotspotUsername = strings.TrimSpace(req.HotspotUsername)
 	req.QueueTarget = strings.TrimSpace(req.QueueTarget)
 	req.VPNSource = strings.TrimSpace(req.VPNSource)
-	if req.SubscriptionID == "" || req.HotspotUsername == "" || req.QueueTarget == "" || req.VPNSource != "rust_wireguard" {
+	if req.RouterID == "" || req.SubscriptionID == "" || req.HotspotUsername == "" || req.QueueTarget == "" || req.VPNSource != "rust_wireguard" {
 		writeJSON(w, http.StatusBadRequest, commandResponse{Error: "subscription, resource identities, and vpn_source=rust_wireguard are required"})
 		return
 	}

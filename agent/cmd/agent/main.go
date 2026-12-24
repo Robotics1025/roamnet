@@ -1,13 +1,15 @@
-// Composition root: the only place concrete adapters are constructed.
+// Composition root for the per-router site agent.
 package main
 
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/Robotics1025/roamnet/agent/internal/adapters/command"
 	"github.com/Robotics1025/roamnet/agent/internal/adapters/routeros"
 	"github.com/Robotics1025/roamnet/agent/internal/adapters/telemetry"
 	"github.com/Robotics1025/roamnet/agent/internal/application/usecases"
@@ -15,8 +17,8 @@ import (
 )
 
 func env(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+	if value := os.Getenv(key); value != "" {
+		return value
 	}
 	return fallback
 }
@@ -43,27 +45,54 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	user, err := domain.NewHotspotUser(requiredEnv("ROAMNET_TEST_USER"), requiredEnv("ROAMNET_TEST_PASSWORD"), "default")
-	if err != nil {
-		log.Fatal(err)
-	}
-	queue, err := domain.NewQueueSpec("10.99.2.100/32", env("ROAMNET_MAX_LIMIT", "5M/5M"))
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	apiKey := requiredEnv("ROAMNET_AGENT_API_KEY")
 	if len(apiKey) < 32 {
 		log.Fatal("ROAMNET_AGENT_API_KEY must be at least 32 characters")
 	}
-	ros := routeros.New(router.Address, requiredEnv("ROAMNET_ROUTER_USER"), requiredEnv("ROAMNET_ROUTER_PASSWORD"))
-	sink := telemetry.New(requiredEnv("ROAMNET_API_URL"), apiKey)
-	uc := usecases.NewApplyProvisioning(ros, sink)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := uc.Execute(ctx, router, user, queue); err != nil {
-		log.Fatalf("provisioning failed: %v", err)
+	gateway := routeros.NewWithTLS(
+		router.Address,
+		requiredEnv("ROAMNET_ROUTER_USER"),
+		requiredEnv("ROAMNET_ROUTER_PASSWORD"),
+		strings.EqualFold(os.Getenv("ROAMNET_ROUTER_TLS_INSECURE"), "true"),
+	)
+	commandHandler := usecases.NewCommandHandler(router, gateway)
+	commandHTTP := command.NewHTTPHandler(commandHandler, apiKey, 30*time.Second)
+	mux := http.NewServeMux()
+	mux.Handle("/commands/", commandHTTP)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok","service":"roamnet-site-agent"}`))
+	})
+
+	telemetrySink := telemetry.New(requiredEnv("ROAMNET_API_URL"), apiKey)
+	go func() {
+		if err := telemetrySink.SendHeartbeat(context.Background(), router); err != nil {
+			log.Printf("initial heartbeat failed: %v", err)
+		}
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := telemetrySink.SendHeartbeat(ctx, router)
+			cancel()
+			if err != nil {
+				log.Printf("heartbeat failed: %v", err)
+			}
+		}
+	}()
+
+	server := &http.Server{
+		Addr:              env("ROAMNET_AGENT_LISTEN_ADDR", "0.0.0.0:8080"),
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       35 * time.Second,
+		WriteTimeout:      35 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
-	log.Printf("provisioning applied to %s", router.ID)
+	log.Printf("site agent for %s listening on %s", router.ID, server.Addr)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
 }
