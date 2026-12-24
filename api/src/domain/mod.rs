@@ -5,6 +5,5 @@ pub mod billing;
 pub mod edge;
 pub mod error;
 pub mod events;
-pub mod user;
 pub mod usage;
-
+pub mod user;

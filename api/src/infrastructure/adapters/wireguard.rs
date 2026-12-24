@@ -74,7 +74,9 @@ impl WireGuardConfig {
         rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
         let ciphertext = cipher
             .encrypt(Nonce::from_slice(&nonce_bytes), private_key)
-            .map_err(|_| DomainError::Persistence("failed to encrypt WireGuard private key".into()))?;
+            .map_err(|_| {
+                DomainError::Persistence("failed to encrypt WireGuard private key".into())
+            })?;
         let mut stored = nonce_bytes.to_vec();
         stored.extend(ciphertext);
         Ok(stored)
@@ -171,10 +173,12 @@ impl WireGuardPeerStore for PgWireGuardPeerStore {
         }
 
         // Address uniqueness is global to this peer table, not just per user.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('roamnet-wireguard-address-allocation'))")
-            .execute(&mut *tx)
-            .await
-            .map_err(persistence_error)?;
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtext('roamnet-wireguard-address-allocation'))",
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(persistence_error)?;
         let mut address = None;
         for candidate in address_pool.hosts().skip(1) {
             let is_used: bool = sqlx::query_scalar(
@@ -190,7 +194,9 @@ impl WireGuardPeerStore for PgWireGuardPeerStore {
             }
         }
         let address = address.ok_or_else(|| {
-            DomainError::Persistence(format!("WireGuard address pool {address_pool} is exhausted"))
+            DomainError::Persistence(format!(
+                "WireGuard address pool {address_pool} is exhausted"
+            ))
         })?;
 
         sqlx::query(
@@ -233,12 +239,14 @@ impl WireGuardPeerStore for PgWireGuardPeerStore {
     }
 
     async fn delete_if_matches(&self, user_id: &str, public_key: &str) -> Result<(), DomainError> {
-        sqlx::query("DELETE FROM roamnet_wireguard_peers WHERE user_id = $1 AND peer_public_key = $2")
-            .bind(user_id)
-            .bind(public_key)
-            .execute(&self.pool)
-            .await
-            .map_err(persistence_error)?;
+        sqlx::query(
+            "DELETE FROM roamnet_wireguard_peers WHERE user_id = $1 AND peer_public_key = $2",
+        )
+        .bind(user_id)
+        .bind(public_key)
+        .execute(&self.pool)
+        .await
+        .map_err(persistence_error)?;
         Ok(())
     }
 
@@ -250,14 +258,24 @@ impl WireGuardPeerStore for PgWireGuardPeerStore {
 /// Minimal command boundary; tests can verify exact peer changes without
 /// requiring root privileges or an installed WireGuard interface.
 pub trait WireGuardControl: Send + Sync {
-    fn add_peer(&self, interface: &str, public_key: &str, allowed_ip: Ipv4Addr) -> Result<(), String>;
+    fn add_peer(
+        &self,
+        interface: &str,
+        public_key: &str,
+        allowed_ip: Ipv4Addr,
+    ) -> Result<(), String>;
     fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String>;
 }
 
 pub struct SystemWireGuardControl;
 
 impl WireGuardControl for SystemWireGuardControl {
-    fn add_peer(&self, interface: &str, public_key: &str, allowed_ip: Ipv4Addr) -> Result<(), String> {
+    fn add_peer(
+        &self,
+        interface: &str,
+        public_key: &str,
+        allowed_ip: Ipv4Addr,
+    ) -> Result<(), String> {
         let allowed_ip = format!("{allowed_ip}/32");
         run_wg(&[
             "set",
@@ -302,7 +320,11 @@ impl WireGuardProvisioner {
         store: Arc<dyn WireGuardPeerStore>,
         control: Arc<dyn WireGuardControl>,
     ) -> Self {
-        Self { config, store, control }
+        Self {
+            config,
+            store,
+            control,
+        }
     }
 
     pub fn postgres(config: WireGuardConfig, pool: PgPool) -> Self {
@@ -321,20 +343,25 @@ impl WireGuardProvisioner {
     }
 
     fn client_config(&self, peer: &WireGuardPeer) -> Result<String, DomainError> {
-        let private_key = self.config.decrypt_private_key(&peer.encrypted_private_key)?;
+        let private_key = self
+            .config
+            .decrypt_private_key(&peer.encrypted_private_key)?;
         let private_key = base64::engine::general_purpose::STANDARD.encode(private_key);
         let mut config = format!(
             "# PeerId = {}\n[Interface]\nPrivateKey = {}\nAddress = {}/32\n",
             peer.user_id, private_key, peer.assigned_address
         );
-        if let Some(dns) = self.config.client_dns.as_deref().filter(|dns| !dns.trim().is_empty()) {
+        if let Some(dns) = self
+            .config
+            .client_dns
+            .as_deref()
+            .filter(|dns| !dns.trim().is_empty())
+        {
             config.push_str(&format!("DNS = {}\n", dns.trim()));
         }
         config.push_str(&format!(
             "\n[Peer]\nPublicKey = {}\nEndpoint = {}\nAllowedIPs = {}\n",
-            self.config.server_public_key,
-            self.config.endpoint,
-            self.config.client_allowed_ips
+            self.config.server_public_key, self.config.endpoint, self.config.client_allowed_ips
         ));
         if self.config.persistent_keepalive_seconds > 0 {
             config.push_str(&format!(
@@ -371,9 +398,13 @@ impl VpnProvisioner for WireGuardProvisioner {
             // Only remove the row when this call created it. If this was a
             // retry of an existing peer, keep its durable key/address intact.
             if peer.public_key == public_key {
-                self.store.delete_if_matches(&peer.user_id, &peer.public_key).await?;
+                self.store
+                    .delete_if_matches(&peer.user_id, &peer.public_key)
+                    .await?;
             }
-            return Err(DomainError::Persistence(format!("WireGuard peer apply failed: {error}")));
+            return Err(DomainError::Persistence(format!(
+                "WireGuard peer apply failed: {error}"
+            )));
         }
         self.client_config(&peer)
     }
@@ -385,8 +416,12 @@ impl VpnProvisioner for WireGuardProvisioner {
         };
         self.control
             .remove_peer(&self.config.interface, &peer.public_key)
-            .map_err(|error| DomainError::Persistence(format!("WireGuard peer removal failed: {error}")))?;
-        self.store.delete_peer(&peer.user_id, &peer.public_key).await
+            .map_err(|error| {
+                DomainError::Persistence(format!("WireGuard peer removal failed: {error}"))
+            })?;
+        self.store
+            .delete_peer(&peer.user_id, &peer.public_key)
+            .await
     }
 }
 
@@ -427,10 +462,8 @@ mod tests {
             if let Some(peer) = peers.get(user_id) {
                 return Ok(peer.clone());
             }
-            let used: std::collections::HashSet<_> = peers
-                .values()
-                .map(|peer| peer.assigned_address)
-                .collect();
+            let used: std::collections::HashSet<_> =
+                peers.values().map(|peer| peer.assigned_address).collect();
             let address = pool
                 .hosts()
                 .skip(1)
@@ -456,9 +489,16 @@ mod tests {
                 .cloned())
         }
 
-        async fn delete_if_matches(&self, user_id: &str, public_key: &str) -> Result<(), DomainError> {
+        async fn delete_if_matches(
+            &self,
+            user_id: &str,
+            public_key: &str,
+        ) -> Result<(), DomainError> {
             let mut peers = self.peers.lock().await;
-            if peers.get(user_id).is_some_and(|peer| peer.public_key == public_key) {
+            if peers
+                .get(user_id)
+                .is_some_and(|peer| peer.public_key == public_key)
+            {
                 peers.remove(user_id);
             }
             Ok(())
@@ -477,12 +517,18 @@ mod tests {
 
     impl WireGuardControl for FakeControl {
         fn add_peer(&self, interface: &str, public_key: &str, ip: Ipv4Addr) -> Result<(), String> {
-            self.adds.lock().unwrap().push((interface.into(), public_key.into(), ip));
+            self.adds
+                .lock()
+                .unwrap()
+                .push((interface.into(), public_key.into(), ip));
             Ok(())
         }
 
         fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String> {
-            self.removes.lock().unwrap().push((interface.into(), public_key.into()));
+            self.removes
+                .lock()
+                .unwrap()
+                .push((interface.into(), public_key.into()));
             Ok(())
         }
     }
@@ -525,10 +571,21 @@ mod tests {
         let ciphertext = config.encrypt_private_key(&key).unwrap();
         assert_ne!(ciphertext.as_slice(), key.as_slice());
         assert_eq!(config.decrypt_private_key(&ciphertext).unwrap(), key);
-        assert!(WireGuardConfig::new(
-            "wg0", "server", "endpoint", "10.66.0.0/24".parse().unwrap(), None,
-            "0.0.0.0/0", 0, [43; 32]
-        ).unwrap().decrypt_private_key(&ciphertext).is_err());
+        assert!(
+            WireGuardConfig::new(
+                "wg0",
+                "server",
+                "endpoint",
+                "10.66.0.0/24".parse().unwrap(),
+                None,
+                "0.0.0.0/0",
+                0,
+                [43; 32]
+            )
+            .unwrap()
+            .decrypt_private_key(&ciphertext)
+            .is_err()
+        );
     }
 
     #[tokio::test]

@@ -1,9 +1,9 @@
 //! Cryptographic adapters. These implementations are deliberately outside the application layer.
 
-use async_trait::async_trait;
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, SaltString};
+use argon2::password_hash::{PasswordHash, SaltString, rand_core::OsRng};
 use argon2::{Argon2, PasswordHasher as ArgonPasswordHasher, PasswordVerifier};
-use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use async_trait::async_trait;
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -40,7 +40,9 @@ impl PasswordHasher for Argon2PasswordHasher {
                 Ok(hash) => hash,
                 Err(_) => return Ok(false),
             };
-            Ok(Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok())
+            Ok(Argon2::default()
+                .verify_password(password.as_bytes(), &parsed)
+                .is_ok())
         })
         .await
         .map_err(|_| DomainError::Persistence("password verification task failed".into()))?
@@ -66,9 +68,14 @@ struct JwtClaims {
 }
 
 impl JwtTokenService {
-    pub fn new(secret: impl AsRef<[u8]>, access_ttl_seconds: u64, refresh_ttl_seconds: u64) -> Result<Self, DomainError> {
+    pub fn new(
+        secret: impl AsRef<[u8]>,
+        access_ttl_seconds: u64,
+        refresh_ttl_seconds: u64,
+    ) -> Result<Self, DomainError> {
         let secret = secret.as_ref();
-        if secret.len() < 32 || access_ttl_seconds == 0 || refresh_ttl_seconds <= access_ttl_seconds {
+        if secret.len() < 32 || access_ttl_seconds == 0 || refresh_ttl_seconds <= access_ttl_seconds
+        {
             return Err(DomainError::Persistence(
                 "JWT secret must be at least 32 bytes and refresh lifetime must exceed access lifetime".into(),
             ));
@@ -87,7 +94,14 @@ impl JwtTokenService {
             .unwrap_or_default()
     }
 
-    fn make_token(&self, user_id: &UserId, role: UserRole, kind: TokenKind, now: u64, exp: u64) -> Result<(String, String), DomainError> {
+    fn make_token(
+        &self,
+        user_id: &UserId,
+        role: UserRole,
+        kind: TokenKind,
+        now: u64,
+        exp: u64,
+    ) -> Result<(String, String), DomainError> {
         let id = Uuid::new_v4().to_string();
         let claims = JwtClaims {
             iss: JWT_ISSUER.to_string(),
@@ -98,8 +112,12 @@ impl JwtTokenService {
             exp,
             jti: id.clone(),
         };
-        let token = encode(&Header::new(Algorithm::HS256), &claims, &EncodingKey::from_secret(&self.secret))
-            .map_err(|_| DomainError::Persistence("token issuance failed".into()))?;
+        let token = encode(
+            &Header::new(Algorithm::HS256),
+            &claims,
+            &EncodingKey::from_secret(&self.secret),
+        )
+        .map_err(|_| DomainError::Persistence("token issuance failed".into()))?;
         Ok((token, id))
     }
 }
@@ -110,8 +128,10 @@ impl TokenService for JwtTokenService {
         let now = Self::now();
         let access_exp = now.saturating_add(self.access_ttl_seconds);
         let refresh_exp = now.saturating_add(self.refresh_ttl_seconds);
-        let (access_token, _) = self.make_token(user_id, role, TokenKind::Access, now, access_exp)?;
-        let (refresh_token, session_id) = self.make_token(user_id, role, TokenKind::Refresh, now, refresh_exp)?;
+        let (access_token, _) =
+            self.make_token(user_id, role, TokenKind::Access, now, access_exp)?;
+        let (refresh_token, session_id) =
+            self.make_token(user_id, role, TokenKind::Refresh, now, refresh_exp)?;
         let refresh_session = RefreshSession::new(session_id, user_id.clone(), role, refresh_exp)?;
         Ok(IssuedTokens {
             pair: TokenPair {
@@ -123,13 +143,21 @@ impl TokenService for JwtTokenService {
         })
     }
 
-    async fn verify(&self, token: &str, expected_kind: TokenKind) -> Result<TokenClaims, DomainError> {
+    async fn verify(
+        &self,
+        token: &str,
+        expected_kind: TokenKind,
+    ) -> Result<TokenClaims, DomainError> {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&[JWT_ISSUER]);
-        validation.required_spec_claims = ["exp", "iat", "iss", "sub", "jti"].into_iter().map(str::to_string).collect();
-        let claims = decode::<JwtClaims>(token, &DecodingKey::from_secret(&self.secret), &validation)
-            .map_err(|_| DomainError::InvalidCredentials)?
-            .claims;
+        validation.required_spec_claims = ["exp", "iat", "iss", "sub", "jti"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let claims =
+            decode::<JwtClaims>(token, &DecodingKey::from_secret(&self.secret), &validation)
+                .map_err(|_| DomainError::InvalidCredentials)?
+                .claims;
         let kind = match claims.token_use.as_str() {
             "access" => TokenKind::Access,
             "refresh" => TokenKind::Refresh,
@@ -160,21 +188,46 @@ mod tests {
         let hash = hasher.hash("correct horse battery staple").await.unwrap();
         assert_ne!(hash, "correct horse battery staple");
         assert!(hash.starts_with("$argon2id$"));
-        assert!(hasher.verify("correct horse battery staple", &hash).await.unwrap());
+        assert!(
+            hasher
+                .verify("correct horse battery staple", &hash)
+                .await
+                .unwrap()
+        );
         assert!(!hasher.verify("incorrect", &hash).await.unwrap());
-        assert!(!hasher.verify("anything", "not-a-password-hash").await.unwrap());
+        assert!(
+            !hasher
+                .verify("anything", "not-a-password-hash")
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]
     async fn jwt_claims_include_role_subject_and_separate_token_purpose() {
-        let tokens = JwtTokenService::new("unit-test-secret-at-least-32-bytes-long", 900, 86_400).unwrap();
-        let issued = tokens.issue(&UserId::new("user-1"), UserRole::Admin).await.unwrap();
-        let access = tokens.verify(&issued.pair.access_token, TokenKind::Access).await.unwrap();
+        let tokens =
+            JwtTokenService::new("unit-test-secret-at-least-32-bytes-long", 900, 86_400).unwrap();
+        let issued = tokens
+            .issue(&UserId::new("user-1"), UserRole::Admin)
+            .await
+            .unwrap();
+        let access = tokens
+            .verify(&issued.pair.access_token, TokenKind::Access)
+            .await
+            .unwrap();
         assert_eq!(access.subject.as_str(), "user-1");
         assert_eq!(access.role, UserRole::Admin);
         assert_eq!(access.kind, TokenKind::Access);
-        assert!(tokens.verify(&issued.pair.refresh_token, TokenKind::Access).await.is_err());
-        let refresh = tokens.verify(&issued.pair.refresh_token, TokenKind::Refresh).await.unwrap();
+        assert!(
+            tokens
+                .verify(&issued.pair.refresh_token, TokenKind::Access)
+                .await
+                .is_err()
+        );
+        let refresh = tokens
+            .verify(&issued.pair.refresh_token, TokenKind::Refresh)
+            .await
+            .unwrap();
         assert_eq!(refresh.token_id, issued.refresh_session.id());
         assert_eq!(refresh.expires_at, issued.refresh_session.expires_at());
     }

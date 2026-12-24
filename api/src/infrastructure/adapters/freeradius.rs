@@ -17,7 +17,9 @@ use tokio::net::UdpSocket;
 
 use crate::application::ports::{SessionDisconnecter, SessionQueryPort, SessionRepository};
 use crate::domain::error::DomainError;
-use crate::domain::usage::{AccountingSession, Page, PageRequest, SessionId, SessionStatus, UsageCounters};
+use crate::domain::usage::{
+    AccountingSession, Page, PageRequest, SessionId, SessionStatus, UsageCounters,
+};
 use crate::infrastructure::config::RadiusDisconnectConfig;
 
 #[derive(Clone)]
@@ -26,7 +28,9 @@ pub struct FreeRadiusRadacctReader {
 }
 
 impl FreeRadiusRadacctReader {
-    pub fn new(pool: PgPool) -> Self { Self { pool } }
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
 }
 
 #[derive(Debug, FromRow)]
@@ -45,21 +49,38 @@ impl TryFrom<RadacctRow> for AccountingSession {
     type Error = DomainError;
 
     fn try_from(row: RadacctRow) -> Result<Self, Self::Error> {
-        let started_at = u64::try_from(row.started_at)
-            .map_err(|_| DomainError::InvalidUsage("negative session start timestamp in radacct".into()))?;
-        let stopped_at = row.stopped_at.map(|timestamp| u64::try_from(timestamp)
-            .map_err(|_| DomainError::InvalidUsage("negative session stop timestamp in radacct".into()))).transpose()?;
-        let counters = UsageCounters::new(row.input_bytes.max(0) as u64, row.output_bytes.max(0) as u64);
+        let started_at = u64::try_from(row.started_at).map_err(|_| {
+            DomainError::InvalidUsage("negative session start timestamp in radacct".into())
+        })?;
+        let stopped_at = row
+            .stopped_at
+            .map(|timestamp| {
+                u64::try_from(timestamp).map_err(|_| {
+                    DomainError::InvalidUsage("negative session stop timestamp in radacct".into())
+                })
+            })
+            .transpose()?;
+        let counters = UsageCounters::new(
+            row.input_bytes.max(0) as u64,
+            row.output_bytes.max(0) as u64,
+        );
         AccountingSession::new(
-            SessionId::new(row.session_id)?, row.username, row.nas_ip_address,
-            row.framed_ip_address, started_at, stopped_at, counters,
+            SessionId::new(row.session_id)?,
+            row.username,
+            row.nas_ip_address,
+            row.framed_ip_address,
+            started_at,
+            stopped_at,
+            counters,
         )
     }
 }
 
 const SESSION_COLUMNS: &str = "acctuniqueid AS session_id, username, nasipaddress::text AS nas_ip_address, framedipaddress::text AS framed_ip_address, EXTRACT(EPOCH FROM acctstarttime)::BIGINT AS started_at, CASE WHEN acctstoptime IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM acctstoptime)::BIGINT END AS stopped_at, (COALESCE(acctinputgigawords, 0)::BIGINT * 4294967296 + COALESCE(acctinputoctets, 0)::BIGINT) AS input_bytes, (COALESCE(acctoutputgigawords, 0)::BIGINT * 4294967296 + COALESCE(acctoutputoctets, 0)::BIGINT) AS output_bytes";
 
-fn map_sqlx(error: sqlx::Error) -> DomainError { DomainError::Persistence(error.to_string()) }
+fn map_sqlx(error: sqlx::Error) -> DomainError {
+    DomainError::Persistence(error.to_string())
+}
 
 /// Fail-closed seam used when no RADIUS Disconnect-Request shared secret is configured.
 #[derive(Default)]
@@ -99,7 +120,11 @@ impl RadiusDisconnectTransport for UdpRadiusDisconnectTransport {
         timeout: Duration,
     ) -> Result<(), DomainError> {
         let request = build_disconnect_request(session, secret)?;
-        let bind_addr = if target.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+        let bind_addr = if target.is_ipv4() {
+            "0.0.0.0:0"
+        } else {
+            "[::]:0"
+        };
         let socket = UdpSocket::bind(bind_addr).await.map_err(disconnect_io)?;
         socket.connect(target).await.map_err(disconnect_io)?;
         socket.send(&request).await.map_err(disconnect_io)?;
@@ -107,7 +132,9 @@ impl RadiusDisconnectTransport for UdpRadiusDisconnectTransport {
         let mut response = [0u8; 4096];
         let received = tokio::time::timeout(timeout, socket.recv(&mut response))
             .await
-            .map_err(|_| DomainError::DisconnectFailed("RADIUS Disconnect-Request timed out".into()))?
+            .map_err(|_| {
+                DomainError::DisconnectFailed("RADIUS Disconnect-Request timed out".into())
+            })?
             .map_err(disconnect_io)?;
         validate_disconnect_response(&response[..received], request[1], &request[4..20], secret)
     }
@@ -159,13 +186,20 @@ impl RadiusSessionDisconnecter {
     }
 
     fn acquire_permit(&self) -> Result<(), DomainError> {
-        let mut state = self.circuit.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = self
+            .circuit
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(open_until) = state.open_until {
             if Instant::now() < open_until {
-                return Err(DomainError::DisconnectFailed("RADIUS disconnect circuit is open".into()));
+                return Err(DomainError::DisconnectFailed(
+                    "RADIUS disconnect circuit is open".into(),
+                ));
             }
             if state.half_open_in_flight {
-                return Err(DomainError::DisconnectFailed("RADIUS disconnect circuit probe is already in flight".into()));
+                return Err(DomainError::DisconnectFailed(
+                    "RADIUS disconnect circuit probe is already in flight".into(),
+                ));
             }
             state.half_open_in_flight = true;
         }
@@ -173,11 +207,17 @@ impl RadiusSessionDisconnecter {
     }
 
     fn record_success(&self) {
-        *self.circuit.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = CircuitState::default();
+        *self
+            .circuit
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = CircuitState::default();
     }
 
     fn record_failure(&self) {
-        let mut state = self.circuit.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = self
+            .circuit
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         state.half_open_in_flight = false;
         state.failures = state.failures.saturating_add(1);
         if state.failures >= self.failure_threshold {
@@ -191,25 +231,37 @@ impl SessionDisconnecter for RadiusSessionDisconnecter {
     async fn disconnect(&self, session: &AccountingSession) -> Result<(), DomainError> {
         self.acquire_permit()?;
         let result = async {
-            let nas_ip = session.nas_ip_address()
-                .ok_or_else(|| DomainError::DisconnectFailed("session has no NAS IP address".into()))?
+            let nas_ip = session
+                .nas_ip_address()
+                .ok_or_else(|| {
+                    DomainError::DisconnectFailed("session has no NAS IP address".into())
+                })?
                 .parse::<IpAddr>()
-                .map_err(|_| DomainError::DisconnectFailed("session has an invalid NAS IP address".into()))?;
+                .map_err(|_| {
+                    DomainError::DisconnectFailed("session has an invalid NAS IP address".into())
+                })?;
             let target = SocketAddr::new(nas_ip, self.port);
             let mut last_error = None;
             for attempt in 0..self.max_attempts {
-                match self.transport.disconnect(target, session, &self.secret, self.timeout).await {
+                match self
+                    .transport
+                    .disconnect(target, session, &self.secret, self.timeout)
+                    .await
+                {
                     Ok(()) => return Ok(()),
                     Err(error) => {
                         last_error = Some(error);
                         if attempt + 1 < self.max_attempts {
-                            tokio::time::sleep(Duration::from_millis(50 * u64::from(attempt + 1))).await;
+                            tokio::time::sleep(Duration::from_millis(50 * u64::from(attempt + 1)))
+                                .await;
                         }
                     }
                 }
             }
-            Err(last_error.unwrap_or_else(|| DomainError::DisconnectFailed("RADIUS request failed".into())))
-        }.await;
+            Err(last_error
+                .unwrap_or_else(|| DomainError::DisconnectFailed("RADIUS request failed".into())))
+        }
+        .await;
         match result {
             Ok(()) => {
                 self.record_success();
@@ -235,7 +287,9 @@ const ATTR_NAS_IPV6_ADDRESS: u8 = 95;
 fn append_attribute(attributes: &mut Vec<u8>, kind: u8, value: &[u8]) -> Result<(), DomainError> {
     let length = value.len() + 2;
     if length > u8::MAX as usize {
-        return Err(DomainError::DisconnectFailed("RADIUS attribute is too long".into()));
+        return Err(DomainError::DisconnectFailed(
+            "RADIUS attribute is too long".into(),
+        ));
     }
     attributes.push(kind);
     attributes.push(length as u8);
@@ -243,17 +297,35 @@ fn append_attribute(attributes: &mut Vec<u8>, kind: u8, value: &[u8]) -> Result<
     Ok(())
 }
 
-fn build_disconnect_request(session: &AccountingSession, secret: &str) -> Result<Vec<u8>, DomainError> {
-    let nas_ip = session.nas_ip_address()
+fn build_disconnect_request(
+    session: &AccountingSession,
+    secret: &str,
+) -> Result<Vec<u8>, DomainError> {
+    let nas_ip = session
+        .nas_ip_address()
         .ok_or_else(|| DomainError::DisconnectFailed("session has no NAS IP address".into()))?
         .parse::<IpAddr>()
-        .map_err(|_| DomainError::DisconnectFailed("session has an invalid NAS IP address".into()))?;
+        .map_err(|_| {
+            DomainError::DisconnectFailed("session has an invalid NAS IP address".into())
+        })?;
     let mut attributes = Vec::new();
-    append_attribute(&mut attributes, ATTR_USER_NAME, session.username().as_bytes())?;
-    append_attribute(&mut attributes, ATTR_ACCT_SESSION_ID, session.id().as_str().as_bytes())?;
+    append_attribute(
+        &mut attributes,
+        ATTR_USER_NAME,
+        session.username().as_bytes(),
+    )?;
+    append_attribute(
+        &mut attributes,
+        ATTR_ACCT_SESSION_ID,
+        session.id().as_str().as_bytes(),
+    )?;
     match nas_ip {
-        IpAddr::V4(address) => append_attribute(&mut attributes, ATTR_NAS_IP_ADDRESS, &address.octets())?,
-        IpAddr::V6(address) => append_attribute(&mut attributes, ATTR_NAS_IPV6_ADDRESS, &address.octets())?,
+        IpAddr::V4(address) => {
+            append_attribute(&mut attributes, ATTR_NAS_IP_ADDRESS, &address.octets())?
+        }
+        IpAddr::V6(address) => {
+            append_attribute(&mut attributes, ATTR_NAS_IPV6_ADDRESS, &address.octets())?
+        }
     }
     let message_authenticator_offset = attributes.len() + 2;
     append_attribute(&mut attributes, ATTR_MESSAGE_AUTHENTICATOR, &[0; 16])?;
@@ -287,11 +359,15 @@ fn validate_disconnect_response(
     secret: &str,
 ) -> Result<(), DomainError> {
     if response.len() < 20 {
-        return Err(DomainError::DisconnectFailed("short RADIUS response".into()));
+        return Err(DomainError::DisconnectFailed(
+            "short RADIUS response".into(),
+        ));
     }
     let declared_len = u16::from_be_bytes([response[2], response[3]]) as usize;
     if declared_len < 20 || declared_len > response.len() || response[1] != identifier {
-        return Err(DomainError::DisconnectFailed("invalid RADIUS response length or identifier".into()));
+        return Err(DomainError::DisconnectFailed(
+            "invalid RADIUS response length or identifier".into(),
+        ));
     }
     let mut response_authenticator = Md5::new();
     response_authenticator.update(&response[..4]);
@@ -299,19 +375,26 @@ fn validate_disconnect_response(
     response_authenticator.update(&response[20..declared_len]);
     response_authenticator.update(secret.as_bytes());
     if response_authenticator.finalize().as_slice() != &response[4..20] {
-        return Err(DomainError::DisconnectFailed("invalid RADIUS response authenticator".into()));
+        return Err(DomainError::DisconnectFailed(
+            "invalid RADIUS response authenticator".into(),
+        ));
     }
     match response[0] {
         RADIUS_DISCONNECT_ACK => Ok(()),
-        RADIUS_DISCONNECT_NAK => Err(DomainError::DisconnectFailed("NAS rejected the RADIUS disconnect request".into())),
-        _ => Err(DomainError::DisconnectFailed("unexpected RADIUS response code".into())),
+        RADIUS_DISCONNECT_NAK => Err(DomainError::DisconnectFailed(
+            "NAS rejected the RADIUS disconnect request".into(),
+        )),
+        _ => Err(DomainError::DisconnectFailed(
+            "unexpected RADIUS response code".into(),
+        )),
     }
 }
 
 #[async_trait]
 impl SessionRepository for FreeRadiusRadacctReader {
     async fn find_session(&self, id: &SessionId) -> Result<Option<AccountingSession>, DomainError> {
-        let query = format!("SELECT {SESSION_COLUMNS} FROM radacct WHERE acctuniqueid = $1 LIMIT 1");
+        let query =
+            format!("SELECT {SESSION_COLUMNS} FROM radacct WHERE acctuniqueid = $1 LIMIT 1");
         let row = sqlx::query_as::<_, RadacctRow>(&query)
             .bind(id.as_str())
             .fetch_optional(&self.pool)
@@ -328,8 +411,9 @@ impl SessionQueryPort for FreeRadiusRadacctReader {
         page: PageRequest,
         status: Option<SessionStatus>,
     ) -> Result<Page<AccountingSession>, DomainError> {
-        let offset = i64::try_from(page.offset())
-            .map_err(|_| DomainError::InvalidPagination("requested page offset is too large".into()))?;
+        let offset = i64::try_from(page.offset()).map_err(|_| {
+            DomainError::InvalidPagination("requested page offset is too large".into())
+        })?;
         let status = status.map(SessionStatus::as_str);
         let total: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM radacct WHERE ($1::text IS NULL OR ($1 = 'active' AND acctstoptime IS NULL) OR ($1 = 'stopped' AND acctstoptime IS NOT NULL))",
@@ -348,7 +432,10 @@ impl SessionQueryPort for FreeRadiusRadacctReader {
             .fetch_all(&self.pool)
             .await
             .map_err(map_sqlx)?;
-        let items = rows.into_iter().map(AccountingSession::try_from).collect::<Result<Vec<_>, _>>()?;
+        let items = rows
+            .into_iter()
+            .map(AccountingSession::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Page::new(items, page, total.max(0) as u64))
     }
 }

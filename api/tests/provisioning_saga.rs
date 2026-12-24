@@ -3,7 +3,9 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use roamnet_api::application::ports::{AgentClient, RadiusProvisioner, VpnProvisioner};
+use roamnet_api::application::ports::{
+    AgentClient, AgentProvisioningCommand, AgentRevokeCommand, RadiusProvisioner, VpnProvisioner,
+};
 use roamnet_api::application::use_cases::provision_network_access::{
     ProvisionNetworkAccess, ProvisionNetworkAccessCommand,
 };
@@ -11,6 +13,19 @@ use roamnet_api::domain::error::DomainError;
 use roamnet_api::domain::events::DomainEvent;
 use roamnet_api::domain::user::UserId;
 use roamnet_api::infrastructure::adapters::in_memory::RecordingEventPublisher;
+
+fn command() -> ProvisionNetworkAccessCommand {
+    ProvisionNetworkAccessCommand {
+        router_id: "rtr-1".into(),
+        user_id: "usr-1".into(),
+        subscription_id: "sub-1".into(),
+        hotspot_username: "usr-1".into(),
+        hotspot_password: "test-password".into(),
+        hotspot_profile: "default".into(),
+        queue_target: "10.20.0.10/32".into(),
+        queue_max_limit: "10M/10M".into(),
+    }
+}
 
 #[derive(Default)]
 struct FakeRadius {
@@ -50,24 +65,23 @@ struct FakeAgent {
 impl AgentClient for FakeAgent {
     async fn apply_provisioning(
         &self,
-        _user_id: &UserId,
-        subscription_id: &str,
+        command: &AgentProvisioningCommand,
     ) -> Result<(), DomainError> {
         self.calls
             .lock()
             .unwrap()
-            .push(format!("apply:{subscription_id}"));
+            .push(format!("apply:{}", command.subscription_id));
         if self.fail_apply {
             return Err(DomainError::Persistence("agent unreachable".into()));
         }
         Ok(())
     }
 
-    async fn revoke_provisioning(&self, subscription_id: &str) -> Result<(), DomainError> {
+    async fn revoke_provisioning(&self, command: &AgentRevokeCommand) -> Result<(), DomainError> {
         self.calls
             .lock()
             .unwrap()
-            .push(format!("revoke:{subscription_id}"));
+            .push(format!("revoke:{}", command.subscription_id));
         Ok(())
     }
 }
@@ -107,14 +121,9 @@ async fn provisioning_succeeds_and_emits_event() {
     let vpn = Arc::new(FakeVpn::default());
     let events = Arc::new(RecordingEventPublisher::default());
 
-    let saga = ProvisionNetworkAccess::new(radius.clone(), agent.clone(), vpn.clone(), events.clone());
-    let result = saga
-        .execute(ProvisionNetworkAccessCommand {
-            user_id: "usr-1".into(),
-            subscription_id: "sub-1".into(),
-        })
-        .await
-        .unwrap();
+    let saga =
+        ProvisionNetworkAccess::new(radius.clone(), agent.clone(), vpn.clone(), events.clone());
+    let result = saga.execute(command()).await.unwrap();
 
     assert_eq!(result.subscription_id, "sub-1");
     assert_eq!(result.peer_key, "wg-usr-1");
@@ -138,13 +147,7 @@ async fn agent_failure_compensates_radius_and_emits_failure_event() {
     let events = Arc::new(RecordingEventPublisher::default());
 
     let saga = ProvisionNetworkAccess::new(radius.clone(), agent, vpn.clone(), events.clone());
-    let err = saga
-        .execute(ProvisionNetworkAccessCommand {
-            user_id: "usr-1".into(),
-            subscription_id: "sub-1".into(),
-        })
-        .await
-        .unwrap_err();
+    let err = saga.execute(command()).await.unwrap_err();
 
     assert!(matches!(err, DomainError::Persistence(_)));
     assert_eq!(
@@ -169,13 +172,7 @@ async fn vpn_failure_compensates_agent_and_radius() {
     let events = Arc::new(RecordingEventPublisher::default());
 
     let saga = ProvisionNetworkAccess::new(radius.clone(), agent.clone(), vpn, events.clone());
-    let err = saga
-        .execute(ProvisionNetworkAccessCommand {
-            user_id: "usr-1".into(),
-            subscription_id: "sub-1".into(),
-        })
-        .await
-        .unwrap_err();
+    let err = saga.execute(command()).await.unwrap_err();
 
     assert!(matches!(err, DomainError::Persistence(_)));
     assert_eq!(

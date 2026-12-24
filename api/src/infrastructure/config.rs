@@ -13,6 +13,9 @@ pub struct Config {
     pub request_timeout_secs: u64,
     pub rate_limit_per_minute: u32,
     pub radius: RadiusConfig,
+    /// Base URL of the Go edge agent. Unset leaves provisioning fail-closed.
+    pub agent_base_url: Option<String>,
+    pub agent_timeout_secs: u64,
 }
 
 impl Config {
@@ -72,6 +75,13 @@ impl Config {
         }
 
         let radius = RadiusConfig::from_env()?;
+        let agent_base_url = optional_http_base_url("ROAMNET_AGENT_BASE_URL")?;
+        let agent_timeout_secs = env_value("ROAMNET_AGENT_TIMEOUT_SECS", "5")
+            .parse::<u64>()
+            .map_err(|_| "ROAMNET_AGENT_TIMEOUT_SECS must be an integer".to_string())?;
+        if !(1..=60).contains(&agent_timeout_secs) {
+            return Err("ROAMNET_AGENT_TIMEOUT_SECS must be between 1 and 60".into());
+        }
         Ok(Self {
             bind_addr,
             agent_api_key,
@@ -83,8 +93,27 @@ impl Config {
             request_timeout_secs,
             rate_limit_per_minute,
             radius,
+            agent_base_url,
+            agent_timeout_secs,
         })
     }
+}
+
+fn optional_http_base_url(name: &str) -> Result<Option<String>, String> {
+    let Some(value) = std::env::var(name).ok() else {
+        return Ok(None);
+    };
+    let value = value.trim().trim_end_matches('/').to_string();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let valid = (value.starts_with("http://") || value.starts_with("https://"))
+        && !value.chars().any(char::is_whitespace)
+        && !value[value.find("://").unwrap_or(0) + 3..].is_empty();
+    if !valid {
+        return Err(format!("{name} must be an http or https base URL"));
+    }
+    Ok(Some(value))
 }
 
 /// FreeRADIUS accounting database and RADIUS Disconnect-Request configuration.
@@ -116,7 +145,9 @@ impl RadiusConfig {
                 || url.chars().any(char::is_whitespace)
                 || url.parse::<sqlx::postgres::PgConnectOptions>().is_err()
             {
-                return Err("ROAMNET_RADIUS_DATABASE_URL must be a valid PostgreSQL connection URL".into());
+                return Err(
+                    "ROAMNET_RADIUS_DATABASE_URL must be a valid PostgreSQL connection URL".into(),
+                );
             }
         }
 
@@ -125,7 +156,10 @@ impl RadiusConfig {
             Err(_) => match std::env::var("ROAMNET_RADIUS_SECRET_FILE") {
                 Ok(path) => Some(
                     std::fs::read_to_string(path)
-                        .map_err(|_| "unable to read secret file configured by ROAMNET_RADIUS_SECRET_FILE".to_string())?
+                        .map_err(|_| {
+                            "unable to read secret file configured by ROAMNET_RADIUS_SECRET_FILE"
+                                .to_string()
+                        })?
                         .trim_end_matches(['\r', '\n'])
                         .to_owned(),
                 ),
@@ -138,7 +172,9 @@ impl RadiusConfig {
             }
             let port = env_value("ROAMNET_RADIUS_PORT", "3799")
                 .parse::<u16>()
-                .map_err(|_| "ROAMNET_RADIUS_PORT must be an integer between 1 and 65535".to_string())?;
+                .map_err(|_| {
+                    "ROAMNET_RADIUS_PORT must be an integer between 1 and 65535".to_string()
+                })?;
             if port == 0 {
                 return Err("ROAMNET_RADIUS_PORT must be between 1 and 65535".into());
             }
@@ -156,9 +192,13 @@ impl RadiusConfig {
             }
             let failure_threshold = env_value("ROAMNET_RADIUS_CIRCUIT_FAILURE_THRESHOLD", "5")
                 .parse::<u32>()
-                .map_err(|_| "ROAMNET_RADIUS_CIRCUIT_FAILURE_THRESHOLD must be an integer".to_string())?;
+                .map_err(|_| {
+                    "ROAMNET_RADIUS_CIRCUIT_FAILURE_THRESHOLD must be an integer".to_string()
+                })?;
             if !(1..=100).contains(&failure_threshold) {
-                return Err("ROAMNET_RADIUS_CIRCUIT_FAILURE_THRESHOLD must be between 1 and 100".into());
+                return Err(
+                    "ROAMNET_RADIUS_CIRCUIT_FAILURE_THRESHOLD must be between 1 and 100".into(),
+                );
             }
             let circuit_open_seconds = env_value("ROAMNET_RADIUS_CIRCUIT_OPEN_SECS", "30")
                 .parse::<u64>()
@@ -167,7 +207,12 @@ impl RadiusConfig {
                 return Err("ROAMNET_RADIUS_CIRCUIT_OPEN_SECS must be between 1 and 3600".into());
             }
             Some(RadiusDisconnectConfig {
-                port, secret, timeout_ms, max_attempts, failure_threshold, circuit_open_seconds,
+                port,
+                secret,
+                timeout_ms,
+                max_attempts,
+                failure_threshold,
+                circuit_open_seconds,
             })
         } else {
             if std::env::var("ROAMNET_RADIUS_PORT").is_ok()
@@ -180,7 +225,10 @@ impl RadiusConfig {
             }
             None
         };
-        Ok(Self { database_url, disconnect })
+        Ok(Self {
+            database_url,
+            disconnect,
+        })
     }
 }
 

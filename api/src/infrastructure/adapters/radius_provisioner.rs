@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use sqlx::{postgres::PgPoolOptions, PgPool};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 
 use crate::application::ports::RadiusProvisioner;
 use crate::domain::error::DomainError;
@@ -17,7 +17,11 @@ use crate::domain::user::UserId;
 /// FreeRADIUS/PostgreSQL service.
 #[async_trait]
 pub trait RadiusMembershipStore: Send + Sync {
-    async fn provision_membership(&self, user_id: &str, subscription_id: &str) -> Result<(), DomainError>;
+    async fn provision_membership(
+        &self,
+        user_id: &str,
+        subscription_id: &str,
+    ) -> Result<(), DomainError>;
     async fn remove_subscription(&self, subscription_id: &str) -> Result<(), DomainError>;
 }
 
@@ -28,12 +32,18 @@ pub struct PgRadiusMembershipStore {
 }
 
 impl PgRadiusMembershipStore {
-    pub fn new(pool: PgPool) -> Self { Self { pool } }
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
 }
 
 #[async_trait]
 impl RadiusMembershipStore for PgRadiusMembershipStore {
-    async fn provision_membership(&self, user_id: &str, subscription_id: &str) -> Result<(), DomainError> {
+    async fn provision_membership(
+        &self,
+        user_id: &str,
+        subscription_id: &str,
+    ) -> Result<(), DomainError> {
         let mut tx = self.pool.begin().await.map_err(persistence_error)?;
         // FreeRADIUS's stock table has no unique constraint on this pair. Lock
         // per subscription, then replace it atomically to make retries safe.
@@ -71,7 +81,9 @@ pub struct SqlRadiusProvisioner {
 }
 
 impl SqlRadiusProvisioner {
-    pub fn new(store: Arc<dyn RadiusMembershipStore>) -> Self { Self { store } }
+    pub fn new(store: Arc<dyn RadiusMembershipStore>) -> Self {
+        Self { store }
+    }
     pub fn postgres(pool: PgPool) -> Self {
         Self::new(Arc::new(PgRadiusMembershipStore::new(pool)))
     }
@@ -88,7 +100,9 @@ impl SqlRadiusProvisioner {
 #[async_trait]
 impl RadiusProvisioner for SqlRadiusProvisioner {
     async fn provision(&self, user_id: &UserId, subscription_id: &str) -> Result<(), DomainError> {
-        self.store.provision_membership(user_id.as_str(), subscription_id).await
+        self.store
+            .provision_membership(user_id.as_str(), subscription_id)
+            .await
     }
     async fn deprovision(&self, subscription_id: &str) -> Result<(), DomainError> {
         self.store.remove_subscription(subscription_id).await
@@ -106,12 +120,21 @@ mod tests {
     use tokio::sync::Mutex;
 
     #[derive(Default)]
-    struct FakeMembershipStore { memberships: Mutex<HashMap<String, String>> }
+    struct FakeMembershipStore {
+        memberships: Mutex<HashMap<String, String>>,
+    }
 
     #[async_trait]
     impl RadiusMembershipStore for FakeMembershipStore {
-        async fn provision_membership(&self, user_id: &str, subscription_id: &str) -> Result<(), DomainError> {
-            self.memberships.lock().await.insert(subscription_id.into(), user_id.into());
+        async fn provision_membership(
+            &self,
+            user_id: &str,
+            subscription_id: &str,
+        ) -> Result<(), DomainError> {
+            self.memberships
+                .lock()
+                .await
+                .insert(subscription_id.into(), user_id.into());
             Ok(())
         }
         async fn remove_subscription(&self, subscription_id: &str) -> Result<(), DomainError> {
@@ -127,7 +150,15 @@ mod tests {
         let user = UserId::new("user-1");
         adapter.provision(&user, "subscription-1").await.unwrap();
         adapter.provision(&user, "subscription-1").await.unwrap();
-        assert_eq!(store.memberships.lock().await.get("subscription-1").map(String::as_str), Some("user-1"));
+        assert_eq!(
+            store
+                .memberships
+                .lock()
+                .await
+                .get("subscription-1")
+                .map(String::as_str),
+            Some("user-1")
+        );
         adapter.deprovision("subscription-1").await.unwrap();
         adapter.deprovision("subscription-1").await.unwrap();
         assert!(store.memberships.lock().await.is_empty());

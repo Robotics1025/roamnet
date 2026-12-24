@@ -13,6 +13,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin roamnet
 COPY --from=build /src/api/target/release/roamnet-api /usr/local/bin/roamnet-api
+COPY --from=build --chown=10001:10001 /src/api/migrations /src/api/migrations
+ENV CARGO_MANIFEST_DIR=/src/api
 USER 10001:10001
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

@@ -1,7 +1,7 @@
 //! PostgreSQL pool and migration wiring, kept outside the application layer.
 
 use sqlx::postgres::PgPoolOptions;
-use sqlx::{migrate::Migrator, PgPool};
+use sqlx::{PgPool, migrate::Migrator};
 
 pub async fn connect_pool(database_url: &str, max_connections: u32) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()

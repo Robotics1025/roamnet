@@ -7,12 +7,33 @@ use reqwest::Client;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::application::ports::AgentClient;
+use crate::application::ports::{AgentClient, AgentProvisioningCommand, AgentRevokeCommand};
 use crate::domain::error::DomainError;
-use crate::domain::user::UserId;
 
 const PROVISION_PATH: &str = "/commands/provision";
 const REVOKE_PATH: &str = "/commands/revoke";
+
+#[derive(Serialize)]
+struct ProvisionRequest<'a> {
+    router_id: &'a str,
+    user_id: &'a str,
+    subscription_id: &'a str,
+    hotspot_username: &'a str,
+    hotspot_password: &'a str,
+    hotspot_profile: &'a str,
+    queue_target: &'a str,
+    queue_max_limit: &'a str,
+    vpn_source: &'a str,
+}
+
+#[derive(Serialize)]
+struct RevokeRequest<'a> {
+    router_id: &'a str,
+    subscription_id: &'a str,
+    hotspot_username: &'a str,
+    queue_target: &'a str,
+    vpn_source: &'a str,
+}
 
 #[derive(Clone)]
 pub struct HttpAgentClient {
@@ -38,12 +59,23 @@ impl HttpAgentClient {
             .timeout(timeout)
             .build()
             .map_err(|e| DomainError::Persistence(format!("build agent HTTP client: {e}")))?;
-        Ok(Self { base_url, api_key, client })
+        Ok(Self {
+            base_url,
+            api_key,
+            client,
+        })
     }
 
-    async fn dispatch<T: Serialize>(&self, path: &str, operation: &str, identity: &str, body: &T) -> Result<(), DomainError> {
+    async fn dispatch<T: Serialize>(
+        &self,
+        path: &str,
+        operation: &str,
+        identity: &str,
+        body: &T,
+    ) -> Result<(), DomainError> {
         let key = idempotency_key(operation, identity);
-        let response = self.client
+        let response = self
+            .client
             .post(format!("{}{path}", self.base_url))
             .header("X-API-Key", &self.api_key)
             .header("Idempotency-Key", key)
@@ -60,20 +92,13 @@ impl HttpAgentClient {
         Err(DomainError::Persistence(format!(
             "agent command returned {}{}",
             status,
-            if detail.is_empty() { String::new() } else { format!(": {}", detail.chars().take(256).collect::<String>()) }
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", detail.chars().take(256).collect::<String>())
+            }
         )))
     }
-}
-
-#[derive(Serialize)]
-struct ProvisionRequest<'a> {
-    user_id: &'a str,
-    subscription_id: &'a str,
-}
-
-#[derive(Serialize)]
-struct RevokeRequest<'a> {
-    subscription_id: &'a str,
 }
 
 fn idempotency_key(operation: &str, identity: &str) -> String {
@@ -97,41 +122,74 @@ fn hex_digest(bytes: &[u8]) -> String {
 
 #[async_trait]
 impl AgentClient for HttpAgentClient {
-    async fn apply_provisioning(&self, user_id: &UserId, subscription_id: &str) -> Result<(), DomainError> {
-        let identity = format!("{}:{subscription_id}", user_id.as_str());
-        self.dispatch(
-            PROVISION_PATH,
-            "provision",
-            &identity,
-            &ProvisionRequest { user_id: user_id.as_str(), subscription_id },
-        ).await
+    async fn apply_provisioning(
+        &self,
+        command: &AgentProvisioningCommand,
+    ) -> Result<(), DomainError> {
+        let identity = format!("{}:{}", command.user_id, command.subscription_id);
+        let body = ProvisionRequest {
+            router_id: &command.router_id,
+            user_id: &command.user_id,
+            subscription_id: &command.subscription_id,
+            hotspot_username: &command.hotspot_username,
+            hotspot_password: &command.hotspot_password,
+            hotspot_profile: &command.hotspot_profile,
+            queue_target: &command.queue_target,
+            queue_max_limit: &command.queue_max_limit,
+            vpn_source: &command.vpn_source,
+        };
+        self.dispatch(PROVISION_PATH, "provision", &identity, &body)
+            .await
     }
 
-    async fn revoke_provisioning(&self, subscription_id: &str) -> Result<(), DomainError> {
-        self.dispatch(
-            REVOKE_PATH,
-            "revoke",
-            subscription_id,
-            &RevokeRequest { subscription_id },
-        ).await
+    async fn revoke_provisioning(&self, command: &AgentRevokeCommand) -> Result<(), DomainError> {
+        let body = RevokeRequest {
+            router_id: &command.router_id,
+            subscription_id: &command.subscription_id,
+            hotspot_username: &command.hotspot_username,
+            queue_target: &command.queue_target,
+            vpn_source: &command.vpn_source,
+        };
+        self.dispatch(REVOKE_PATH, "revoke", &command.subscription_id, &body)
+            .await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{extract::State, http::{HeaderMap, StatusCode}, routing::post, Json, Router};
-    use serde_json::{json, Value};
-    use std::{net::SocketAddr, sync::{Arc, Mutex}};
+    use axum::{
+        Json, Router,
+        extract::State,
+        http::{HeaderMap, StatusCode},
+        routing::post,
+    };
+    use serde_json::{Value, json};
+    use std::{
+        net::SocketAddr,
+        sync::{Arc, Mutex},
+    };
     use tokio::net::TcpListener;
 
     #[derive(Clone, Default)]
     struct Capture(Arc<Mutex<Vec<(String, String, Value)>>>);
 
-    async fn capture_request(State(capture): State<Capture>, headers: HeaderMap, Json(body): Json<Value>) -> StatusCode {
+    async fn capture_request(
+        State(capture): State<Capture>,
+        headers: HeaderMap,
+        Json(body): Json<Value>,
+    ) -> StatusCode {
         capture.0.lock().unwrap().push((
-            headers.get("x-api-key").and_then(|v| v.to_str().ok()).unwrap_or_default().into(),
-            headers.get("idempotency-key").and_then(|v| v.to_str().ok()).unwrap_or_default().into(),
+            headers
+                .get("x-api-key")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .into(),
+            headers
+                .get("idempotency-key")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .into(),
             body,
         ));
         StatusCode::NO_CONTENT
@@ -153,22 +211,43 @@ mod tests {
     async fn sends_authenticated_idempotent_provision_and_revoke_commands() {
         let (url, capture, server) = test_server().await;
         let client = HttpAgentClient::new(url, "secret", Duration::from_secs(2)).unwrap();
-        client.apply_provisioning(&UserId::new("usr-1"), "sub-1").await.unwrap();
-        client.revoke_provisioning("sub-1").await.unwrap();
+        let provision = AgentProvisioningCommand {
+            router_id: "rtr-1".into(),
+            user_id: "usr-1".into(),
+            subscription_id: "sub-1".into(),
+            hotspot_username: "usr-1".into(),
+            hotspot_password: "test-password".into(),
+            hotspot_profile: "default".into(),
+            queue_target: "10.20.0.10/32".into(),
+            queue_max_limit: "10M/10M".into(),
+            vpn_source: "rust_wireguard".into(),
+        };
+        let revoke = AgentRevokeCommand {
+            router_id: "rtr-1".into(),
+            subscription_id: "sub-1".into(),
+            hotspot_username: "usr-1".into(),
+            queue_target: "10.20.0.10/32".into(),
+            vpn_source: "rust_wireguard".into(),
+        };
+        client.apply_provisioning(&provision).await.unwrap();
+        client.revoke_provisioning(&revoke).await.unwrap();
         server.abort();
 
         let requests = capture.0.lock().unwrap();
         assert_eq!(requests.len(), 2);
         assert_eq!(requests[0].0, "secret");
         assert!(requests[0].1.starts_with("roamnet-"));
-        assert_eq!(requests[0].2, json!({"user_id":"usr-1","subscription_id":"sub-1"}));
+        assert_eq!(
+            requests[0].2,
+            json!({"router_id":"rtr-1","user_id":"usr-1","subscription_id":"sub-1","hotspot_username":"usr-1","hotspot_password":"test-password","hotspot_profile":"default","queue_target":"10.20.0.10/32","queue_max_limit":"10M/10M","vpn_source":"rust_wireguard"})
+        );
         assert_eq!(requests[1].0, "secret");
         assert_ne!(requests[0].1, requests[1].1);
-        assert_eq!(requests[1].2, json!({"subscription_id":"sub-1"}));
         assert_eq!(
-            requests[0].1,
-            idempotency_key("provision", "usr-1:sub-1")
+            requests[1].2,
+            json!({"router_id":"rtr-1","subscription_id":"sub-1","hotspot_username":"usr-1","queue_target":"10.20.0.10/32","vpn_source":"rust_wireguard"})
         );
+        assert_eq!(requests[0].1, idempotency_key("provision", "usr-1:sub-1"));
     }
 
     #[test]

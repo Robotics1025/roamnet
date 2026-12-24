@@ -40,19 +40,42 @@ pub struct RefreshSession {
 }
 
 impl RefreshSession {
-    pub fn new(id: impl Into<String>, user_id: UserId, role: UserRole, expires_at: u64) -> Result<Self, DomainError> {
+    pub fn new(
+        id: impl Into<String>,
+        user_id: UserId,
+        role: UserRole,
+        expires_at: u64,
+    ) -> Result<Self, DomainError> {
         let id = id.into();
         if id.trim().is_empty() || expires_at == 0 {
             return Err(DomainError::Unauthorized("invalid refresh session".into()));
         }
-        Ok(Self { id, user_id, role, expires_at, revoked: false })
+        Ok(Self {
+            id,
+            user_id,
+            role,
+            expires_at,
+            revoked: false,
+        })
     }
 
-    pub fn id(&self) -> &str { &self.id }
-    pub fn user_id(&self) -> &UserId { &self.user_id }
-    pub fn role(&self) -> UserRole { self.role }
-    pub fn expires_at(&self) -> u64 { self.expires_at }
-    pub fn is_revoked(&self) -> bool { self.revoked }
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+    pub fn user_id(&self) -> &UserId {
+        &self.user_id
+    }
+    pub fn role(&self) -> UserRole {
+        self.role
+    }
+    pub fn expires_at(&self) -> u64 {
+        self.expires_at
+    }
+    pub fn is_revoked(&self) -> bool {
+        self.revoked
+    }
 
-    pub fn revoke(&mut self) { self.revoked = true; }
+    pub fn revoke(&mut self) {
+        self.revoked = true;
+    }
 }

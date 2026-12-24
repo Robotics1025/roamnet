@@ -27,20 +27,23 @@ pub enum DomainError {
     #[error("already provisioned: {0}")]
     AlreadyProvisioned(String),
 
-    #[error("invalid voucher code: {0}")]
-    InvalidVoucherCode(String),
-
-    #[error("voucher not found: {0}")]
-    VoucherNotFound(String),
-
-    #[error("voucher already redeemed: {0}")]
-    VoucherAlreadyRedeemed(String),
-
-    #[error("voucher expired: {0}")]
-    VoucherExpired(String),
-
     #[error("invalid subscription")]
     InvalidSubscription,
+
+    #[error("subscription not found: {0}")]
+    SubscriptionNotFound(String),
+
+    #[error("subscription exhausted: {0}")]
+    SubscriptionExhausted(String),
+
+    #[error("subscription expired: {0}")]
+    SubscriptionExpired(String),
+
+    #[error("no healthy exit router available")]
+    NoHealthyExitRouter,
+
+    #[error("router not found: {0}")]
+    RouterNotFound(String),
 
     #[error("invalid payment: {0}")]
     InvalidPayment(String),
@@ -77,4 +80,7 @@ pub enum DomainError {
 
     #[error("persistence failure: {0}")]
     Persistence(String),
+
+    #[error("not configured: {0}")]
+    NotConfigured(String),
 }

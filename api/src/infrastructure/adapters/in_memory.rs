@@ -1,26 +1,25 @@
 //! Swap this adapter for SQLx/PostgreSQL without touching domain or use cases.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
 
 use crate::application::ports::{
-    Clock, CredentialRepository, EventPublisher, IdGenerator, PaymentIdGenerator, PaymentRepository,
-    PlanRepository, RefreshSessionRepository, RouterHeartbeatRepository,
-    SessionDisconnecter, SessionQueryPort, SessionRepository, SubscriptionIdGenerator,
-    SubscriptionRepository, UserRepository, VoucherRepository,
+    Clock, CredentialRepository, EventPublisher, IdGenerator, PaymentIdGenerator,
+    PaymentRepository, PlanRepository, RefreshSessionRepository, RouterHeartbeatRepository,
+    RouterRepository, SessionDisconnecter, SessionQueryPort, SessionRepository,
+    SubscriptionIdGenerator, SubscriptionRepository, UserRepository,
 };
 use crate::domain::auth::RefreshSession;
 use crate::domain::billing::payment::{Payment, PaymentId};
 use crate::domain::billing::plan::{Plan, PlanId};
-use crate::domain::billing::subscription::{Subscription, SubscriptionId};
-use crate::domain::billing::voucher::{Voucher, VoucherCode};
-use crate::domain::edge::{RouterHeartbeat, RouterId};
+use crate::domain::billing::subscription::{Subscription, SubscriptionId, SubscriptionStatus};
+use crate::domain::edge::{RouterHeartbeat, RouterId, RouterRecord, RouterTelemetry};
 use crate::domain::error::DomainError;
 use crate::domain::events::DomainEvent;
-use crate::domain::user::{Email, PasswordCredential, User, UserId};
 use crate::domain::usage::{AccountingSession, Page, PageRequest, SessionId, SessionStatus};
+use crate::domain::user::{Email, PasswordCredential, User, UserId};
 
 #[derive(Default)]
 pub struct InMemoryUserRepository {
@@ -49,6 +48,14 @@ impl UserRepository for InMemoryUserRepository {
             .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
         Ok(users.iter().find(|u| u.email() == email).cloned())
+    }
+
+    async fn find_by_id(&self, id: &UserId) -> Result<Option<User>, DomainError> {
+        let users = self
+            .users
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(users.iter().find(|u| u.id() == id).cloned())
     }
 
     async fn all(&self) -> Result<Vec<User>, DomainError> {
@@ -99,43 +106,6 @@ impl RecordingEventPublisher {
 }
 
 #[derive(Default)]
-pub struct InMemoryVoucherRepository {
-    vouchers: Mutex<Vec<Voucher>>,
-}
-
-#[async_trait]
-impl VoucherRepository for InMemoryVoucherRepository {
-    async fn find_by_code(&self, code: &VoucherCode) -> Result<Option<Voucher>, DomainError> {
-        let vouchers = self
-            .vouchers
-            .lock()
-            .map_err(|e| DomainError::Persistence(e.to_string()))?;
-        Ok(vouchers.iter().find(|v| v.code() == code).cloned())
-    }
-
-    async fn save(&self, voucher: &Voucher) -> Result<(), DomainError> {
-        let mut vouchers = self
-            .vouchers
-            .lock()
-            .map_err(|e| DomainError::Persistence(e.to_string()))?;
-        if let Some(existing) = vouchers.iter_mut().find(|v| v.code() == voucher.code()) {
-            *existing = voucher.clone();
-        } else {
-            vouchers.push(voucher.clone());
-        }
-        Ok(())
-    }
-
-    async fn all(&self) -> Result<Vec<Voucher>, DomainError> {
-        let vouchers = self
-            .vouchers
-            .lock()
-            .map_err(|e| DomainError::Persistence(e.to_string()))?;
-        Ok(vouchers.clone())
-    }
-}
-
-#[derive(Default)]
 pub struct InMemoryPlanRepository {
     plans: Mutex<Vec<Plan>>,
 }
@@ -148,6 +118,40 @@ impl PlanRepository for InMemoryPlanRepository {
             .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
         Ok(plans.iter().find(|p| p.id() == id).cloned())
+    }
+
+    async fn insert(&self, plan: &Plan) -> Result<(), DomainError> {
+        let mut plans = self
+            .plans
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        if plans.iter().any(|existing| existing.id() == plan.id()) {
+            return Err(DomainError::InvalidPlan);
+        }
+        plans.push(plan.clone());
+        Ok(())
+    }
+
+    async fn save(&self, plan: &Plan) -> Result<(), DomainError> {
+        let mut plans = self
+            .plans
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        let Some(slot) = plans.iter_mut().find(|existing| existing.id() == plan.id()) else {
+            return Err(DomainError::PlanNotFound(plan.id().as_str().to_string()));
+        };
+        *slot = plan.clone();
+        Ok(())
+    }
+
+    async fn delete(&self, id: &PlanId) -> Result<bool, DomainError> {
+        let mut plans = self
+            .plans
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        let before = plans.len();
+        plans.retain(|p| p.id() != id);
+        Ok(plans.len() < before)
     }
 
     async fn all(&self) -> Result<Vec<Plan>, DomainError> {
@@ -194,7 +198,10 @@ impl PaymentRepository for InMemoryPaymentRepository {
             .payments
             .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
-        if payments.iter().any(|p| p.reference() == payment.reference()) {
+        if payments
+            .iter()
+            .any(|p| p.reference() == payment.reference())
+        {
             return Err(DomainError::InvalidPayment(format!(
                 "duplicate payment reference: {}",
                 payment.reference()
@@ -227,10 +234,7 @@ impl Default for SequentialPaymentIdGenerator {
 
 impl PaymentIdGenerator for SequentialPaymentIdGenerator {
     fn generate(&self) -> PaymentId {
-        PaymentId::new(format!(
-            "pay-{}",
-            self.next.fetch_add(1, Ordering::Relaxed)
-        ))
+        PaymentId::new(format!("pay-{}", self.next.fetch_add(1, Ordering::Relaxed)))
     }
 }
 
@@ -278,12 +282,118 @@ impl RouterHeartbeatRepository for InMemoryRouterHeartbeatRepository {
 }
 
 #[derive(Default)]
+pub struct InMemoryRouterRepository {
+    routers: Mutex<Vec<RouterRecord>>,
+}
+
+#[async_trait]
+impl RouterRepository for InMemoryRouterRepository {
+    async fn insert(&self, router: &RouterRecord) -> Result<(), DomainError> {
+        let mut routers = self
+            .routers
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        if routers.iter().any(|r| r.router_id() == router.router_id()) {
+            return Err(DomainError::InvalidRouterHeartbeat(format!(
+                "router already exists: {}",
+                router.router_id().as_str()
+            )));
+        }
+        routers.push(router.clone());
+        Ok(())
+    }
+
+    async fn save(&self, router: &RouterRecord) -> Result<(), DomainError> {
+        let mut routers = self
+            .routers
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        if let Some(existing) = routers
+            .iter_mut()
+            .find(|r| r.router_id() == router.router_id())
+        {
+            *existing = router.clone();
+        } else {
+            routers.push(router.clone());
+        }
+        Ok(())
+    }
+
+    async fn find_by_id(&self, router_id: &RouterId) -> Result<Option<RouterRecord>, DomainError> {
+        let routers = self
+            .routers
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(routers.iter().find(|r| r.router_id() == router_id).cloned())
+    }
+
+    async fn all(&self) -> Result<Vec<RouterRecord>, DomainError> {
+        let routers = self
+            .routers
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(routers.clone())
+    }
+
+    async fn record_telemetry(&self, telemetry: &RouterTelemetry) -> Result<(), DomainError> {
+        let mut routers = self
+            .routers
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        if let Some(router) = routers
+            .iter_mut()
+            .find(|r| r.router_id() == telemetry.router_id())
+        {
+            router.apply_telemetry(telemetry);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
 pub struct InMemorySubscriptionRepository {
     subscriptions: Mutex<Vec<Subscription>>,
 }
 
 #[async_trait]
 impl SubscriptionRepository for InMemorySubscriptionRepository {
+    async fn find_by_id(&self, id: &SubscriptionId) -> Result<Option<Subscription>, DomainError> {
+        let subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(subscriptions.iter().find(|s| s.id() == id).cloned())
+    }
+
+    async fn find_active_by_user(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<Subscription>, DomainError> {
+        let subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(subscriptions
+            .iter()
+            .rev()
+            .find(|s| s.user_id() == user_id && s.status() == SubscriptionStatus::Active)
+            .cloned())
+    }
+
+    async fn find_by_payment_reference(
+        &self,
+        reference: &str,
+    ) -> Result<Option<Subscription>, DomainError> {
+        let subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        Ok(subscriptions
+            .iter()
+            .find(|s| s.payment_reference() == reference)
+            .cloned())
+    }
+
     async fn find_by_user_and_plan(
         &self,
         user_id: &str,
@@ -307,6 +417,22 @@ impl SubscriptionRepository for InMemorySubscriptionRepository {
         subscriptions.push(subscription.clone());
         Ok(())
     }
+
+    async fn save(&self, subscription: &Subscription) -> Result<(), DomainError> {
+        let mut subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        if let Some(existing) = subscriptions
+            .iter_mut()
+            .find(|s| s.id() == subscription.id())
+        {
+            *existing = subscription.clone();
+        } else {
+            subscriptions.push(subscription.clone());
+        }
+        Ok(())
+    }
 }
 
 pub struct SequentialSubscriptionIdGenerator {
@@ -323,10 +449,7 @@ impl Default for SequentialSubscriptionIdGenerator {
 
 impl SubscriptionIdGenerator for SequentialSubscriptionIdGenerator {
     fn generate(&self) -> SubscriptionId {
-        SubscriptionId::new(format!(
-            "sub-{}",
-            self.next.fetch_add(1, Ordering::Relaxed)
-        ))
+        SubscriptionId::new(format!("sub-{}", self.next.fetch_add(1, Ordering::Relaxed)))
     }
 }
 
@@ -338,17 +461,27 @@ pub struct InMemoryCredentialRepository {
 #[async_trait]
 impl CredentialRepository for InMemoryCredentialRepository {
     async fn insert(&self, credential: &PasswordCredential) -> Result<(), DomainError> {
-        let mut credentials = self.credentials.lock()
+        let mut credentials = self
+            .credentials
+            .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
-        if credentials.iter().any(|c| c.user_id() == credential.user_id()) {
+        if credentials
+            .iter()
+            .any(|c| c.user_id() == credential.user_id())
+        {
             return Err(DomainError::Persistence("credential already exists".into()));
         }
         credentials.push(credential.clone());
         Ok(())
     }
 
-    async fn find_by_user_id(&self, user_id: &UserId) -> Result<Option<PasswordCredential>, DomainError> {
-        let credentials = self.credentials.lock()
+    async fn find_by_user_id(
+        &self,
+        user_id: &UserId,
+    ) -> Result<Option<PasswordCredential>, DomainError> {
+        let credentials = self
+            .credentials
+            .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
         Ok(credentials.iter().find(|c| c.user_id() == user_id).cloned())
     }
@@ -362,25 +495,36 @@ pub struct InMemoryRefreshSessionRepository {
 #[async_trait]
 impl RefreshSessionRepository for InMemoryRefreshSessionRepository {
     async fn insert(&self, session: &RefreshSession) -> Result<(), DomainError> {
-        let mut sessions = self.sessions.lock()
+        let mut sessions = self
+            .sessions
+            .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
         if sessions.iter().any(|s| s.id() == session.id()) {
-            return Err(DomainError::Persistence("refresh session already exists".into()));
+            return Err(DomainError::Persistence(
+                "refresh session already exists".into(),
+            ));
         }
         sessions.push(session.clone());
         Ok(())
     }
 
     async fn find_by_id(&self, id: &str) -> Result<Option<RefreshSession>, DomainError> {
-        let sessions = self.sessions.lock()
+        let sessions = self
+            .sessions
+            .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
         Ok(sessions.iter().find(|s| s.id() == id).cloned())
     }
 
     async fn revoke(&self, id: &str) -> Result<bool, DomainError> {
-        let mut sessions = self.sessions.lock()
+        let mut sessions = self
+            .sessions
+            .lock()
             .map_err(|e| DomainError::Persistence(e.to_string()))?;
-        if let Some(session) = sessions.iter_mut().find(|s| s.id() == id && !s.is_revoked()) {
+        if let Some(session) = sessions
+            .iter_mut()
+            .find(|s| s.id() == id && !s.is_revoked())
+        {
             session.revoke();
             Ok(true)
         } else {
@@ -409,12 +553,17 @@ pub struct InMemoryRadacctReader {
 
 impl InMemoryRadacctReader {
     pub fn with_sessions(self, sessions: Vec<AccountingSession>) -> Self {
-        if let Ok(mut stored) = self.sessions.lock() { *stored = sessions; }
+        if let Ok(mut stored) = self.sessions.lock() {
+            *stored = sessions;
+        }
         self
     }
 
     pub fn disconnected_ids(&self) -> Vec<SessionId> {
-        self.disconnected.lock().map(|ids| ids.clone()).unwrap_or_default()
+        self.disconnected
+            .lock()
+            .map(|ids| ids.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -425,14 +574,22 @@ impl SessionQueryPort for InMemoryRadacctReader {
         page: PageRequest,
         status: Option<SessionStatus>,
     ) -> Result<Page<AccountingSession>, DomainError> {
-        let sessions = self.sessions.lock().map_err(|e| DomainError::Persistence(e.to_string()))?;
-        let filtered: Vec<_> = sessions.iter()
+        let sessions = self
+            .sessions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
+        let filtered: Vec<_> = sessions
+            .iter()
             .filter(|s| status.is_none_or(|wanted| s.status() == wanted))
             .cloned()
             .collect();
         let total = filtered.len() as u64;
         let start = usize::try_from(page.offset()).unwrap_or(usize::MAX);
-        let items = filtered.into_iter().skip(start).take(page.page_size() as usize).collect();
+        let items = filtered
+            .into_iter()
+            .skip(start)
+            .take(page.page_size() as usize)
+            .collect();
         Ok(Page::new(items, page, total))
     }
 }
@@ -440,7 +597,10 @@ impl SessionQueryPort for InMemoryRadacctReader {
 #[async_trait]
 impl SessionRepository for InMemoryRadacctReader {
     async fn find_session(&self, id: &SessionId) -> Result<Option<AccountingSession>, DomainError> {
-        let sessions = self.sessions.lock().map_err(|e| DomainError::Persistence(e.to_string()))?;
+        let sessions = self
+            .sessions
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
         Ok(sessions.iter().find(|session| session.id() == id).cloned())
     }
 }
@@ -448,7 +608,10 @@ impl SessionRepository for InMemoryRadacctReader {
 #[async_trait]
 impl SessionDisconnecter for InMemoryRadacctReader {
     async fn disconnect(&self, session: &AccountingSession) -> Result<(), DomainError> {
-        let mut disconnected = self.disconnected.lock().map_err(|e| DomainError::Persistence(e.to_string()))?;
+        let mut disconnected = self
+            .disconnected
+            .lock()
+            .map_err(|e| DomainError::Persistence(e.to_string()))?;
         disconnected.push(session.id().clone());
         Ok(())
     }

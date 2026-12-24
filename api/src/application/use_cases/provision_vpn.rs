@@ -26,7 +26,9 @@ impl ProvisionVpn {
     }
 
     pub async fn execute(&self, user_id: String) -> Result<String, DomainError> {
-        let peer_key = self.vpn.provision(&UserId::new(user_id.clone()))
+        let peer_key = self
+            .vpn
+            .provision(&UserId::new(user_id.clone()))
             .await
             .map_err(DomainError::from)?;
         Ok(peer_key)

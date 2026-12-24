@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
-use crate::application::ports::{CredentialRepository, PasswordHasher, RefreshSessionRepository, TokenService, UserRepository};
 use crate::application::ports::TokenPair;
+use crate::application::ports::{
+    CredentialRepository, PasswordHasher, RefreshSessionRepository, TokenService, UserRepository,
+};
 use crate::domain::auth::TokenKind;
 use crate::domain::error::DomainError;
 use crate::domain::user::Email;
@@ -30,17 +32,32 @@ impl Authenticate {
         tokens: Arc<dyn TokenService>,
         sessions: Arc<dyn RefreshSessionRepository>,
     ) -> Self {
-        Self { users, credentials, password_hasher, tokens, sessions }
+        Self {
+            users,
+            credentials,
+            password_hasher,
+            tokens,
+            sessions,
+        }
     }
 
     pub async fn execute(&self, cmd: AuthenticateCommand) -> Result<TokenPair, DomainError> {
         let email = Email::new(&cmd.email).map_err(|_| DomainError::InvalidCredentials)?;
-        let user = self.users.find_by_email(&email).await?.ok_or(DomainError::InvalidCredentials)?;
-        let credential = self.credentials
+        let user = self
+            .users
+            .find_by_email(&email)
+            .await?
+            .ok_or(DomainError::InvalidCredentials)?;
+        let credential = self
+            .credentials
             .find_by_user_id(user.id())
             .await?
             .ok_or(DomainError::InvalidCredentials)?;
-        if !self.password_hasher.verify(&cmd.password, credential.password_hash()).await? {
+        if !self
+            .password_hasher
+            .verify(&cmd.password, credential.password_hash())
+            .await?
+        {
             return Err(DomainError::InvalidCredentials);
         }
 
@@ -62,8 +79,14 @@ impl RefreshAuthentication {
     }
 
     pub async fn execute(&self, refresh_token: &str) -> Result<TokenPair, DomainError> {
-        let claims = self.tokens.verify(refresh_token, TokenKind::Refresh).await?;
-        let session = self.sessions.find_by_id(&claims.token_id).await?
+        let claims = self
+            .tokens
+            .verify(refresh_token, TokenKind::Refresh)
+            .await?;
+        let session = self
+            .sessions
+            .find_by_id(&claims.token_id)
+            .await?
             .ok_or(DomainError::InvalidCredentials)?;
         if session.is_revoked()
             || session.expires_at() != claims.expires_at

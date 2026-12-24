@@ -6,14 +6,20 @@ pub enum DomainEvent {
         user_id: String,
         email: String,
     },
-    VoucherRedeemed {
-        code: String,
-        user_id: String,
-        subscription_id: String,
-    },
-    SubscriptionCreated {
-        subscription_id: String,
+    PlanCreated {
         plan_id: String,
+        name: String,
+    },
+    SubscriptionPurchased {
+        subscription_id: String,
+        user_id: String,
+        plan_id: String,
+        data_limit_bytes: u64,
+        expires_at: u64,
+    },
+    SubscriptionQuotaExhausted {
+        subscription_id: String,
+        user_id: String,
     },
     PaymentRecorded {
         payment_id: String,
@@ -22,6 +28,27 @@ pub enum DomainEvent {
         currency: String,
         reference: String,
     },
+    RouterRegistered {
+        router_id: String,
+        name: String,
+        site: String,
+    },
+    RouterHeartbeatReceived {
+        router_id: String,
+        status: String,
+        seen_at: u64,
+    },
+    VpnTunnelConnected {
+        session_id: String,
+        user_id: String,
+        subscription_id: String,
+        router_id: String,
+    },
+    VpnTunnelDisconnected {
+        session_id: String,
+        user_id: String,
+        reason: String,
+    },
     AccessProvisioned {
         subscription_id: String,
         peer_key: String,
@@ -29,10 +56,5 @@ pub enum DomainEvent {
     AccessProvisionFailed {
         subscription_id: String,
         reason: String,
-    },
-    RouterHeartbeatReceived {
-        router_id: String,
-        status: String,
-        seen_at: u64,
     },
 }

@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use crate::application::ports::{CredentialRepository, EventPublisher, IdGenerator, PasswordHasher, UserRepository};
+use crate::application::ports::{
+    CredentialRepository, EventPublisher, IdGenerator, PasswordHasher, UserRepository,
+};
 use crate::domain::error::DomainError;
 use crate::domain::events::DomainEvent;
 use crate::domain::user::{Email, PasswordCredential, User, UserId, UserRole};
@@ -29,7 +31,13 @@ impl RegisterUser {
         ids: Arc<dyn IdGenerator>,
         events: Arc<dyn EventPublisher>,
     ) -> Self {
-        Self { users, credentials, password_hasher, ids, events }
+        Self {
+            users,
+            credentials,
+            password_hasher,
+            ids,
+            events,
+        }
     }
 
     pub async fn execute(&self, cmd: RegisterUserCommand) -> Result<UserId, DomainError> {
@@ -38,7 +46,9 @@ impl RegisterUser {
             return Err(DomainError::UserAlreadyExists(cmd.email));
         }
         if cmd.password.len() < 8 || cmd.password.len() > 1024 {
-            return Err(DomainError::Unauthorized("password must be between 8 and 1024 bytes".into()));
+            return Err(DomainError::Unauthorized(
+                "password must be between 8 and 1024 bytes".into(),
+            ));
         }
 
         let id = self.ids.generate();

@@ -49,7 +49,9 @@ impl Payment {
     ) -> Result<Self, DomainError> {
         let user_id = user_id.into();
         if user_id.trim().is_empty() {
-            return Err(DomainError::InvalidPayment("user_id must not be empty".to_string()));
+            return Err(DomainError::InvalidPayment(
+                "user_id must not be empty".to_string(),
+            ));
         }
         if amount_cents == 0 {
             return Err(DomainError::InvalidPayment(

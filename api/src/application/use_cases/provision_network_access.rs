@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use crate::application::ports::{
-    AgentClient, EventPublisher, RadiusProvisioner, VpnProvisioner,
+    AgentClient, AgentProvisioningCommand, AgentRevokeCommand, EventPublisher, RadiusProvisioner,
+    VpnProvisioner,
 };
 use crate::domain::error::DomainError;
 use crate::domain::events::DomainEvent;
@@ -14,8 +15,14 @@ use crate::domain::user::UserId;
 /// Command for provisioning network access.
 #[derive(Debug, Clone)]
 pub struct ProvisionNetworkAccessCommand {
+    pub router_id: String,
     pub user_id: String,
     pub subscription_id: String,
+    pub hotspot_username: String,
+    pub hotspot_password: String,
+    pub hotspot_profile: String,
+    pub queue_target: String,
+    pub queue_max_limit: String,
 }
 
 /// Result returned when provisioning succeeds.
@@ -58,7 +65,7 @@ impl ProvisionNetworkAccess {
         &self,
         cmd: ProvisionNetworkAccessCommand,
     ) -> Result<ProvisioningResult, DomainError> {
-        let user_id = UserId::new(cmd.user_id);
+        let user_id = UserId::new(cmd.user_id.clone());
 
         // Step 1: Provision RADIUS ACL
         if let Err(err) = self.radius.provision(&user_id, &cmd.subscription_id).await {
@@ -70,7 +77,18 @@ impl ProvisionNetworkAccess {
         }
 
         // Step 2: Apply via Go agent (hotspot user + speed queue)
-        if let Err(err) = self.agent.apply_provisioning(&user_id, &cmd.subscription_id).await {
+        let agent_command = AgentProvisioningCommand {
+            router_id: cmd.router_id.clone(),
+            user_id: cmd.user_id.clone(),
+            subscription_id: cmd.subscription_id.clone(),
+            hotspot_username: cmd.hotspot_username.clone(),
+            hotspot_password: cmd.hotspot_password.clone(),
+            hotspot_profile: cmd.hotspot_profile.clone(),
+            queue_target: cmd.queue_target.clone(),
+            queue_max_limit: cmd.queue_max_limit.clone(),
+            vpn_source: "rust_wireguard".into(),
+        };
+        if let Err(err) = self.agent.apply_provisioning(&agent_command).await {
             let _ = self.radius.deprovision(&cmd.subscription_id).await;
             self.events.publish(DomainEvent::AccessProvisionFailed {
                 subscription_id: cmd.subscription_id,
@@ -83,7 +101,16 @@ impl ProvisionNetworkAccess {
         let peer_key = match self.vpn.provision(&user_id).await {
             Ok(key) => key,
             Err(err) => {
-                let _ = self.agent.revoke_provisioning(&cmd.subscription_id).await;
+                let _ = self
+                    .agent
+                    .revoke_provisioning(&AgentRevokeCommand {
+                        router_id: cmd.router_id.clone(),
+                        subscription_id: cmd.subscription_id.clone(),
+                        hotspot_username: cmd.hotspot_username.clone(),
+                        queue_target: cmd.queue_target.clone(),
+                        vpn_source: "rust_wireguard".into(),
+                    })
+                    .await;
                 let _ = self.radius.deprovision(&cmd.subscription_id).await;
                 self.events.publish(DomainEvent::AccessProvisionFailed {
                     subscription_id: cmd.subscription_id,
@@ -104,13 +131,38 @@ impl ProvisionNetworkAccess {
         })
     }
 
+    /// Dispatch the router-side portion for a dashboard-managed HotSpot command.
+    pub async fn apply_to_router(
+        &self,
+        command: AgentProvisioningCommand,
+    ) -> Result<(), DomainError> {
+        if command.router_id.trim().is_empty()
+            || command.user_id.trim().is_empty()
+            || command.subscription_id.trim().is_empty()
+            || command.hotspot_username.trim().is_empty()
+            || command.hotspot_password.is_empty()
+            || command.hotspot_profile.trim().is_empty()
+            || command.queue_target.trim().is_empty()
+            || command.queue_max_limit.trim().is_empty()
+        {
+            return Err(DomainError::Persistence(
+                "complete router provisioning details are required".into(),
+            ));
+        }
+        self.agent.apply_provisioning(&command).await
+    }
+
     /// Explicit compensating action: revoke VPN, agent state, and RADIUS ACL (best effort).
-    pub async fn compensate(&self, subscription_id: &str, peer_id: Option<&str>) -> Result<(), DomainError> {
+    pub async fn compensate(
+        &self,
+        command: &AgentRevokeCommand,
+        peer_id: Option<&str>,
+    ) -> Result<(), DomainError> {
         if let Some(peer) = peer_id {
             let _ = self.vpn.deprovision(peer).await;
         }
-        let _ = self.agent.revoke_provisioning(subscription_id).await;
-        let _ = self.radius.deprovision(subscription_id).await;
+        let _ = self.agent.revoke_provisioning(command).await;
+        let _ = self.radius.deprovision(&command.subscription_id).await;
         Ok(())
     }
 }

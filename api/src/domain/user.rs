@@ -87,7 +87,9 @@ impl PasswordCredential {
         role: UserRole,
     ) -> Result<Self, DomainError> {
         if password_hash.trim().is_empty() {
-            return Err(DomainError::Unauthorized("password credential is invalid".to_string()));
+            return Err(DomainError::Unauthorized(
+                "password credential is invalid".to_string(),
+            ));
         }
         Ok(Self {
             user_id,
@@ -96,9 +98,15 @@ impl PasswordCredential {
         })
     }
 
-    pub fn user_id(&self) -> &UserId { &self.user_id }
-    pub fn password_hash(&self) -> &str { &self.password_hash }
-    pub fn role(&self) -> UserRole { self.role }
+    pub fn user_id(&self) -> &UserId {
+        &self.user_id
+    }
+    pub fn password_hash(&self) -> &str {
+        &self.password_hash
+    }
+    pub fn role(&self) -> UserRole {
+        self.role
+    }
 }
 
 impl User {
@@ -139,7 +147,10 @@ mod tests {
 
     #[test]
     fn email_is_normalised() {
-        assert_eq!(Email::new("  User@Example.COM ").unwrap().as_str(), "user@example.com");
+        assert_eq!(
+            Email::new("  User@Example.COM ").unwrap().as_str(),
+            "user@example.com"
+        );
     }
 
     #[test]

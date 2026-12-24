@@ -38,7 +38,14 @@ fn contents(dir: &str) -> String {
 #[test]
 fn domain_has_no_outward_dependencies() {
     let src = contents("src/domain");
-    for forbidden in ["sqlx", "axum", "tokio", "reqwest", "infrastructure", "interfaces"] {
+    for forbidden in [
+        "sqlx",
+        "axum",
+        "tokio",
+        "reqwest",
+        "infrastructure",
+        "interfaces",
+    ] {
         assert!(
             !src.contains(forbidden),
             "domain/ must not depend on {forbidden}"
@@ -49,7 +56,14 @@ fn domain_has_no_outward_dependencies() {
 #[test]
 fn application_has_no_adapter_dependencies() {
     let src = contents("src/application");
-    for forbidden in ["sqlx", "axum", "tokio", "reqwest", "crate::infrastructure", "crate::interfaces"] {
+    for forbidden in [
+        "sqlx",
+        "axum",
+        "tokio",
+        "reqwest",
+        "crate::infrastructure",
+        "crate::interfaces",
+    ] {
         assert!(
             !src.contains(forbidden),
             "application/ must not depend on {forbidden}"
@@ -59,7 +73,12 @@ fn application_has_no_adapter_dependencies() {
 
 #[test]
 fn forbidden_folders_exist() {
-    for dir in ["src/domain", "src/application", "src/infrastructure", "src/interfaces"] {
+    for dir in [
+        "src/domain",
+        "src/application",
+        "src/infrastructure",
+        "src/interfaces",
+    ] {
         assert!(Path::new(dir).is_dir(), "missing layer directory {dir}");
     }
 }

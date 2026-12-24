@@ -18,11 +18,20 @@ pub struct ListSessions {
 }
 
 impl ListSessions {
-    pub fn new(sessions: Arc<dyn SessionQueryPort>) -> Self { Self { sessions } }
+    pub fn new(sessions: Arc<dyn SessionQueryPort>) -> Self {
+        Self { sessions }
+    }
 
-    pub async fn execute(&self, query: ListSessionsQuery) -> Result<Page<AccountingSession>, DomainError> {
+    pub async fn execute(
+        &self,
+        query: ListSessionsQuery,
+    ) -> Result<Page<AccountingSession>, DomainError> {
         let page = PageRequest::new(query.page.unwrap_or(1), query.page_size.unwrap_or(20))?;
-        let status = query.status.as_deref().map(SessionStatus::parse).transpose()?;
+        let status = query
+            .status
+            .as_deref()
+            .map(SessionStatus::parse)
+            .transpose()?;
         self.sessions.list_sessions(page, status).await
     }
 }
