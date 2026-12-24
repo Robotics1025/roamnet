@@ -1,53 +1,37 @@
 import type { ApiClient } from "@/services/api-client";
-import type { Activity, CreateVoucherInput, DashboardData, Plan, Router, Session, User, Voucher } from "@/types/domain";
+import type { Activity, CreatePlanInput, CreateUserInput, CreateVoucherInput, CustomerDetail, DashboardData, DeployRouterSshInput, NetworkAccessProvisionInput, NetworkAccessProvisionResult, Payment, Plan, RecordPaymentInput, Router, RouterInput, Session, User, Voucher } from "@/types/domain";
 
 const users: User[] = [
   { id: "usr_0184", name: "Amara Okafor", email: "amara.okafor@example.com", initials: "AO", plan: "Roam 20 GB", status: "active", usage: 14.2, quota: 20, joinedAt: "Dec 18, 2026" },
   { id: "usr_0183", name: "Luca Moretti", email: "luca.m@example.com", initials: "LM", plan: "Day Pass", status: "active", usage: 1.8, quota: 5, joinedAt: "Dec 18, 2026" },
   { id: "usr_0182", name: "Priya Sharma", email: "priya.sharma@example.com", initials: "PS", plan: "Roam 50 GB", status: "active", usage: 42.6, quota: 50, joinedAt: "Dec 17, 2026" },
   { id: "usr_0181", name: "Noah Williams", email: "noah.w@example.com", initials: "NW", plan: "Roam 20 GB", status: "pending", usage: 0, quota: 20, joinedAt: "Dec 17, 2026" },
-  { id: "usr_0180", name: "Sofia Andersson", email: "sofia.a@example.com", initials: "SA", plan: "Day Pass", status: "active", usage: 3.2, quota: 5, joinedAt: "Dec 16, 2026" },
-  { id: "usr_0179", name: "Mateo Silva", email: "mateo.s@example.com", initials: "MS", plan: "Roam 50 GB", status: "suspended", usage: 8.4, quota: 50, joinedAt: "Dec 15, 2026" },
-  { id: "usr_0178", name: "Hana Kim", email: "hana.kim@example.com", initials: "HK", plan: "Roam 20 GB", status: "active", usage: 11.1, quota: 20, joinedAt: "Dec 14, 2026" },
-  { id: "usr_0177", name: "Ethan Brooks", email: "ethan.b@example.com", initials: "EB", plan: "Day Pass", status: "active", usage: 2.4, quota: 5, joinedAt: "Dec 13, 2026" },
 ];
 
 let vouchers: Voucher[] = [
   { id: "vch_2408", code: "RN7K-4X2P", plan: "Day Pass", value: "$4.00", status: "redeemed", createdAt: "Dec 20, 2026", redeemedBy: "Sofia Andersson" },
   { id: "vch_2407", code: "RN3M-9Q6L", plan: "Roam 20 GB", value: "$18.00", status: "available", createdAt: "Dec 20, 2026" },
-  { id: "vch_2406", code: "RN8B-2J5D", plan: "Roam 50 GB", value: "$35.00", status: "available", createdAt: "Dec 19, 2026" },
-  { id: "vch_2405", code: "RN5C-7W1N", plan: "Day Pass", value: "$4.00", status: "expired", createdAt: "Dec 18, 2026" },
-  { id: "vch_2404", code: "RN2F-6H8R", plan: "Roam 20 GB", value: "$18.00", status: "redeemed", createdAt: "Dec 17, 2026", redeemedBy: "Luca Moretti" },
 ];
 
-const routers: Router[] = [
-  { id: "rtr_chr", name: "CHR Lab Gateway", site: "Lab · Internal", model: "MikroTik CHR 7.16", address: "10.99.0.2", status: "online", heartbeat: "12 sec ago", clients: 42 },
-  { id: "rtr_nbo", name: "Nairobi Central", site: "Nairobi, KE", model: "RB5009UG+S+", address: "10.41.0.1", status: "online", heartbeat: "18 sec ago", clients: 86 },
-  { id: "rtr_lis", name: "Lisbon Hub", site: "Lisbon, PT", model: "hAP ax³", address: "10.22.0.1", status: "warning", heartbeat: "2 min ago", clients: 31 },
-  { id: "rtr_bkk", name: "Bangkok Riverside", site: "Bangkok, TH", model: "RB4011iGS+", address: "10.18.0.1", status: "online", heartbeat: "9 sec ago", clients: 64 },
-  { id: "rtr_cph", name: "Copenhagen North", site: "Copenhagen, DK", model: "hAP ax²", address: "10.31.0.1", status: "offline", heartbeat: "24 min ago", clients: 0 },
+let routers: Router[] = [
+  { id: "rtr_chr", name: "CHR Lab Gateway", site: "Lab · Internal", model: "MikroTik CHR 7.16", address: "10.99.0.2", status: "online", heartbeat: "12 sec ago", clients: 42, platform: "mikrotik-chr", seenAt: Math.floor(Date.now()/1000)-12 },
+  { id: "rtr_nbo", name: "Nairobi Central", site: "Nairobi, KE", model: "RB5009UG+S+", address: "10.41.0.1", status: "online", heartbeat: "18 sec ago", clients: 86, platform: "mikrotik-routeros", seenAt: Math.floor(Date.now()/1000)-18 },
+  { id: "rtr_lis", name: "Lisbon Hub", site: "Lisbon, PT", model: "hAP ax³", address: "10.22.0.1", status: "warning", heartbeat: "2 min ago", clients: 31, platform: "mikrotik-routeros", seenAt: Math.floor(Date.now()/1000)-120 },
 ];
 
 let sessions: Session[] = [
   { id: "ses_7021", user: "Amara Okafor", initials: "AO", location: "Nairobi Central", router: "CHR Lab Gateway", ip: "10.99.0.108", startedAt: "09:42:18", duration: "2h 18m", usage: "1.42 GB", status: "active" },
   { id: "ses_7020", user: "Luca Moretti", initials: "LM", location: "Lisbon Hub", router: "Lisbon Hub", ip: "10.22.0.34", startedAt: "10:06:52", duration: "1h 53m", usage: "684 MB", status: "active" },
-  { id: "ses_7019", user: "Priya Sharma", initials: "PS", location: "Bangkok Riverside", router: "Bangkok Riverside", ip: "10.18.0.77", startedAt: "10:31:04", duration: "1h 29m", usage: "2.10 GB", status: "active" },
-  { id: "ses_7018", user: "Hana Kim", initials: "HK", location: "Nairobi Central", router: "Nairobi Central", ip: "10.41.0.51", startedAt: "11:08:39", duration: "51m", usage: "392 MB", status: "active" },
-  { id: "ses_7017", user: "Ethan Brooks", initials: "EB", location: "CHR Lab Gateway", router: "CHR Lab Gateway", ip: "10.99.0.112", startedAt: "11:27:15", duration: "33m", usage: "208 MB", status: "active" },
 ];
 
 const plans: Plan[] = [
   { id: "plan_day", name: "Day Pass", price: "$4", period: "24 hours", allowance: "5 GB high-speed", subscribers: 184, status: "active" },
   { id: "plan_roam20", name: "Roam 20 GB", price: "$18", period: "30 days", allowance: "20 GB high-speed", subscribers: 326, status: "active" },
-  { id: "plan_roam50", name: "Roam 50 GB", price: "$35", period: "30 days", allowance: "50 GB high-speed", subscribers: 92, status: "active" },
-  { id: "plan_team", name: "Team Connect", price: "$89", period: "30 days", allowance: "150 GB shared", subscribers: 14, status: "draft" },
 ];
 
 const activity: Activity[] = [
   { id: "a1", kind: "user", title: "New user registered", detail: "Noah Williams · Nairobi, KE", time: "4 min ago" },
-  { id: "a2", kind: "payment", title: "Payment received", detail: "$18.00 · Roam 20 GB", time: "11 min ago" },
   { id: "a3", kind: "router", title: "Router reconnected", detail: "Lisbon Hub · 10.22.0.1", time: "18 min ago" },
-  { id: "a4", kind: "voucher", title: "Voucher redeemed", detail: "RN7K-4X2P · Day Pass", time: "24 min ago" },
 ];
 
 const dashboard: DashboardData = {
@@ -58,33 +42,125 @@ const dashboard: DashboardData = {
     { label: "Routers online", value: "18 / 20", delta: "90%", direction: "flat", note: "2 need attention" },
   ],
   traffic: [
-    { time: "00:00", sessions: 42, bandwidth: 22 }, { time: "02:00", sessions: 31, bandwidth: 18 }, { time: "04:00", sessions: 28, bandwidth: 16 }, { time: "06:00", sessions: 46, bandwidth: 25 }, { time: "08:00", sessions: 76, bandwidth: 42 }, { time: "10:00", sessions: 91, bandwidth: 58 }, { time: "12:00", sessions: 110, bandwidth: 69 }, { time: "14:00", sessions: 104, bandwidth: 65 }, { time: "16:00", sessions: 128, bandwidth: 81 }, { time: "18:00", sessions: 106, bandwidth: 66 }, { time: "20:00", sessions: 82, bandwidth: 50 }, { time: "22:00", sessions: 58, bandwidth: 34 },
+    { time: "00:00", sessions: 42, bandwidth: 22 }, { time: "06:00", sessions: 46, bandwidth: 25 }, { time: "12:00", sessions: 110, bandwidth: 69 }, { time: "18:00", sessions: 106, bandwidth: 66 },
   ],
-  queue: [
-    { id: "q1", task: "Provision user profile", detail: "Amara Okafor · Router CHR-01", state: "running" },
-    { id: "q2", task: "Sync RADIUS attributes", detail: "3 user profiles · Nairobi Central", state: "queued" },
-    { id: "q3", task: "Apply bandwidth policy", detail: "Roam 50 GB · 2 subscribers", state: "queued" },
-  ],
+  queue: [],
   activity,
 };
 
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 350));
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 250));
 export const localApi: ApiClient = {
   async getDashboard() { await pause(); return dashboard; },
   async getUsers() { await pause(); return [...users]; },
-  async getVouchers() { await pause(); return [...vouchers]; },
-  async createVouchers(input: CreateVoucherInput) {
+  async getCustomerDetails(id: string): Promise<CustomerDetail> {
     await pause();
-    const plan = plans.find((item) => item.id === input.plan) ?? plans[0];
-    const created = Array.from({ length: input.quantity }, (_, index) => {
-      const code = `RN${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-      return { id: `vch_${Date.now()}_${index}`, code, plan: plan.name, value: plan.price, status: "available" as const, createdAt: "Dec 21, 2026" };
+    const u = users.find((x) => x.id === id) ?? users[0];
+    return {
+      id: u?.id ?? id,
+      email: u?.email ?? "—",
+      displayName: u?.name ?? "Customer",
+      role: "customer",
+      activeSubscription: null,
+      payments: [],
+    };
+  },
+  async getPayments(): Promise<Payment[]> {
+    await pause();
+    return [];
+  },
+  async createUser(input: CreateUserInput) {
+    await pause();
+    const id = `usr_${Date.now().toString(36)}`;
+    users.unshift({
+      id,
+      name: input.displayName,
+      email: input.email,
+      initials: input.displayName.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase(),
+      plan: "—",
+      status: "active",
+      usage: 0,
+      quota: 0,
+      joinedAt: "Just now",
     });
-    vouchers = [...created, ...vouchers];
+    return { id };
+  },
+  async recordPayment(_input: RecordPaymentInput) {
+    await pause();
+    return { paymentId: `pay_${Date.now().toString(36)}` };
+  },
+  async getVouchers() { await pause(); return [...vouchers]; },
+  async createVouchers(input: CreateVoucherInput) { await pause(); const plan = plans.find((i) => i.id === input.plan) ?? plans[0]; const created = Array.from({ length: input.quantity }, (_, index) => ({ id: `vch_${Date.now()}_${index}`, code: `RN${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`, plan: plan.name, value: plan.price, status: "available" as const, createdAt: "Dec 21, 2026" })); vouchers = [...created, ...vouchers]; return created; },
+  async getPlans() { await pause(); return [...plans]; },
+  async createPlan(input: CreatePlanInput) {
+    await pause();
+    const created: Plan = {
+      id: `plan_${Date.now().toString(36)}`,
+      name: input.name,
+      price: `${input.currency ?? "UGX"} ${(input.priceCents / 100).toLocaleString()}`,
+      period: `${Math.round(input.durationSeconds / 3600)}h`,
+      allowance: `${(input.dataLimitBytes / 1_073_741_824).toFixed(1)} GB`,
+      subscribers: 0,
+      status: "active",
+    };
+    plans.unshift(created);
     return created;
   },
-  async getPlans() { await pause(); return [...plans]; },
+  async updatePlan(id: string, input: CreatePlanInput & { active?: boolean }) {
+    await pause();
+    const idx = plans.findIndex((p) => p.id === id);
+    const updated: Plan = {
+      id,
+      name: input.name,
+      price: `${input.currency ?? "UGX"} ${(input.priceCents / 100).toLocaleString()}`,
+      period: `${Math.round(input.durationSeconds / 3600)}h`,
+      allowance: "Unlimited",
+      subscribers: 0,
+      status: input.active === false ? "draft" : "active",
+    };
+    if (idx >= 0) plans[idx] = updated;
+    return updated;
+  },
+  async deletePlan(id: string) {
+    await pause();
+    const idx = plans.findIndex((p) => p.id === id);
+    if (idx >= 0) plans.splice(idx, 1);
+  },
   async getRouters() { await pause(); return [...routers]; },
+  async createRouter(input: RouterInput) {
+    await pause();
+    const id = `rtr_${Date.now().toString(36)}`;
+    const router: Router = {
+      id,
+      name: input.name,
+      site: input.site,
+      model: input.model || "—",
+      address: input.address || "—",
+      status: "warning",
+      heartbeat: "Waiting for first heartbeat",
+      seenAt: 0,
+      clients: 0,
+      platform: input.platform,
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
+      registeredAt: new Date().toISOString(),
+    };
+    routers = [router, ...routers];
+    return router;
+  },
+  async getRouterBootstrap(routerId: string) {
+    await pause();
+    return {
+      routerId,
+      script: `# Local preview script for ${routerId}\n/interface wireguard add name=wg-roamnet listen-port=51820`,
+    };
+  },
+  async deployRouterSsh(input: DeployRouterSshInput) {
+    await pause();
+    return { routerId: input.routerId, status: "deployed", output: "Local preview SSH deploy simulated" };
+  },
+  async provisionNetworkAccess(_input: NetworkAccessProvisionInput): Promise<NetworkAccessProvisionResult> {
+    throw new Error("Network provisioning requires the live API and connected router agent");
+  },
   async getSessions() { await pause(); return [...sessions]; },
-  async disconnectSession(id: string) { await pause(); const found = sessions.some((session) => session.id === id); if (!found) throw new Error("Session not found"); sessions = sessions.filter((session) => session.id !== id); },
+  async disconnectSession(id: string) { await pause(); sessions = sessions.filter((s) => s.id !== id); },
 };

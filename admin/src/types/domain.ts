@@ -30,7 +30,54 @@ export interface Router {
   address: string;
   status: "online" | "offline" | "warning";
   heartbeat: string;
+  /** Unix seconds when last heartbeat/status was seen, when available. */
+  seenAt?: number;
   clients: number;
+  /** Platform identifier reported/configured (e.g. mikrotik-chr, mikrotik-routeros). */
+  platform?: string;
+  maxPeers?: number;
+  activePeers?: number;
+  bandwidthMbps?: number;
+  wanUp?: boolean;
+  tunnelUp?: boolean;
+  cpuPercent?: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  registeredAt?: string;
+  notes?: string;
+}
+
+export interface RouterInput {
+  name: string;
+  site: string;
+  model: string;
+  address: string;
+  platform?: string;
+  maxPeers?: number;
+  bandwidthMbps?: number;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface RouterBootstrap {
+  routerId: string;
+  script: string;
+}
+
+export interface NetworkAccessProvisionInput {
+  routerId: string;
+  userId: string;
+  subscriptionId: string;
+  hotspotUsername: string;
+  hotspotPassword: string;
+  hotspotProfile: string;
+  queueTarget: string;
+  queueMaxLimit: string;
+}
+
+export interface NetworkAccessProvisionResult {
+  routerId: string;
+  status: string;
 }
 
 export interface Session {
@@ -50,6 +97,10 @@ export interface Plan {
   id: string;
   name: string;
   price: string;
+  priceCents?: number;
+  currency?: string;
+  durationSeconds?: number;
+  speedLimitKbps?: number;
   period: string;
   allowance: string;
   subscribers: number;
@@ -82,4 +133,68 @@ export interface DashboardData {
 export interface CreateVoucherInput {
   plan: string;
   quantity: number;
+}
+
+export interface CreatePlanInput {
+  name: string;
+  priceCents: number;
+  currency?: string;
+  dataLimitBytes: number;
+  durationSeconds: number;
+  speedLimitKbps: number;
+}
+
+export interface CreateUserInput {
+  email: string;
+  displayName: string;
+  password: string;
+}
+
+export interface RecordPaymentInput {
+  userId: string;
+  amountCents: number;
+  currency: string;
+  reference: string;
+}
+
+export interface DeployRouterSshInput {
+  routerId: string;
+  host: string;
+  port?: number;
+  username: string;
+  password?: string;
+  privateKey?: string;
+  script?: string;
+}
+
+export interface DeployRouterSshResult {
+  routerId: string;
+  status: string;
+  output: string;
+}
+
+export interface Payment {
+  id: string;
+  userId: string;
+  amountCents: number;
+  currency: string;
+  reference: string;
+  status: string;
+  recordedAt: string;
+}
+
+export interface CustomerDetail {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  activeSubscription: {
+    subscriptionId: string;
+    planId: string;
+    planName: string | null;
+    durationSeconds: number | null;
+    expiresAt: string;
+    status: string;
+  } | null;
+  payments: Payment[];
 }

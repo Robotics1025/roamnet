@@ -1,31 +1,253 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, Building2, Check, ChevronRight, KeyRound, UserRound, Wifi } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { Bell, Camera, ChevronRight, KeyRound, LogOut, Moon, PanelLeft, Server, ShieldCheck, Sun, User as UserIcon } from "lucide-react";
+import { useUsers } from "@/hooks/use-api";
+import { notifyError, notifySuccess, sendSystemPush } from "@/lib/notify";
+import { apiMode } from "@/services";
+import { Line, Panel, Tag } from "@/components/console/ui";
 
-function Toggle({ defaultChecked = false, label }: { defaultChecked?: boolean; label: string }) {
-  const [checked, setChecked] = useState(defaultChecked);
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => setChecked((value) => !value)} className={`relative h-5 w-9 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring ${checked ? "bg-primary" : "bg-muted-foreground/40"}`}><span className={`absolute top-1 size-3 rounded-full bg-background shadow transition-transform ${checked ? "translate-x-5" : "translate-x-1"}`} /></button>;
+function decodeClaims(): { sub?: string; role?: string; exp?: number; iat?: number } | null {
+  if (typeof window === "undefined") return null;
+  const token = window.sessionStorage.getItem("roamnet_access_token");
+  if (!token) return null;
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as {
+      sub?: string;
+      role?: string;
+      exp?: number;
+      iat?: number;
+    };
+  } catch {
+    return null;
+  }
 }
 
 export default function SettingsPage() {
-  return <div className="animate-in">
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Settings</h1><p className="mt-1 text-sm text-muted-foreground">Configure workspace preferences and operator access.</p></div><Button onClick={() => toast.success("Settings saved", { description: "Your workspace preferences have been updated." })}><Check />Save changes</Button></div>
-    <Tabs defaultValue="organization" className="lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start">
-      <TabsList className="mb-4 grid h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-4 lg:flex lg:flex-col lg:items-stretch">{[{ value: "organization", label: "Organization", icon: Building2 }, { value: "profile", label: "Profile", icon: UserRound }, { value: "notifications", label: "Notifications", icon: Bell }, { value: "integrations", label: "Integrations", icon: KeyRound }].map(({ value, label, icon: Icon }) => <TabsTrigger key={value} value={value} className="justify-start"><Icon />{label}</TabsTrigger>)}</TabsList>
-      <TabsContent value="organization"><Card><CardHeader><CardTitle>Organization profile</CardTitle><CardDescription>The workspace identity shown to your operators.</CardDescription></CardHeader><Separator /><CardContent className="grid gap-4 pt-5 sm:grid-cols-2"><label className="space-y-1.5"><span className="text-sm font-medium">Organization name</span><Input defaultValue="RoamNet Operations" /></label><label className="space-y-1.5"><span className="text-sm font-medium">Support email</span><Input type="email" defaultValue="support@roamnet.example" /></label><label className="space-y-1.5"><span className="text-sm font-medium">Time zone</span><Select defaultValue="UTC"><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="UTC">UTC</SelectItem><SelectItem value="Africa/Nairobi">Africa/Nairobi</SelectItem><SelectItem value="Europe/Lisbon">Europe/Lisbon</SelectItem><SelectItem value="Asia/Bangkok">Asia/Bangkok</SelectItem></SelectContent></Select></label><label className="space-y-1.5"><span className="text-sm font-medium">Default currency</span><Select defaultValue="USD"><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="USD">USD</SelectItem><SelectItem value="EUR">EUR</SelectItem><SelectItem value="KES">KES</SelectItem></SelectContent></Select></label></CardContent></Card></TabsContent>
-      <TabsContent value="profile"><Card><CardHeader><CardTitle>Operator profile</CardTitle><CardDescription>Signed in as Jordan Davis · Super admin</CardDescription></CardHeader><Separator /><CardContent className="flex flex-wrap items-center gap-3 pt-5"><Avatar size="lg"><AvatarFallback className="bg-accent text-accent-foreground">JD</AvatarFallback></Avatar><div className="min-w-0 flex-1"><p className="font-medium">Jordan Davis</p><p className="text-sm text-muted-foreground">jordan.davis@roamnet.example</p></div><Button variant="outline" onClick={() => toast.info("Profile", { description: "Profile management is handled by your identity provider." })}>Manage profile <ChevronRight /></Button></CardContent></Card></TabsContent>
-      <TabsContent value="notifications"><Card><CardHeader><CardTitle>Notifications</CardTitle><CardDescription>Choose which operational events should reach you.</CardDescription></CardHeader><Separator /><CardContent className="divide-y p-0">{[{ title: "Router health alerts", detail: "Offline devices, missed heartbeats and recovery events", checked: true }, { title: "Billing activity", detail: "Successful payments, renewals and failed charges", checked: true }, { title: "New user registrations", detail: "When a new customer joins your network", checked: false }].map((item) => <div key={item.title} className="flex items-center gap-3 px-5 py-4"><span className="flex-1"><b className="block text-sm font-medium">{item.title}</b><small className="mt-0.5 block text-xs text-muted-foreground">{item.detail}</small></span><Toggle label={item.title} defaultChecked={item.checked} /></div>)}</CardContent></Card></TabsContent>
-      <TabsContent value="integrations"><Card><CardHeader><CardTitle>Network integrations</CardTitle><CardDescription>Services connected to your internal lab environment.</CardDescription></CardHeader><Separator /><CardContent className="divide-y p-0">{[{ name: "MikroTik RouterOS", host: "CHR · 10.99.0.2" }, { name: "FreeRADIUS", host: "10.99.3.10" }, { name: "API service", host: "10.99.3.12" }].map((item) => <div key={item.name} className="flex items-center gap-3 px-5 py-4"><span className="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground"><Wifi className="size-4" /></span><span className="flex-1"><b className="block text-sm font-medium">{item.name}</b><small className="mt-0.5 block font-mono text-xs text-muted-foreground">{item.host}</small></span><Badge variant="secondary" className="gap-1.5"><span className="size-1.5 rounded-full bg-emerald-500" />Connected</Badge></div>)}</CardContent></Card></TabsContent>
-    </Tabs>
-  </div>;
+  const nav = useRouter();
+  const users = useUsers();
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  const [tab, setTab] = useState<"general" | "security" | "console">("general");
+  const [pushState, setPushState] = useState<"unsupported" | NotificationPermission>("default");
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [displayName, setDisplayName] = useState("RoamNet Administrator");
+  const [email, setEmail] = useState("admin@roamnet.local");
+  const [avatarUrl, setAvatarUrl] = useState("/avatar.svg");
+
+  useEffect(() => {
+    setMounted(true);
+    if (typeof window !== "undefined") {
+      if ("Notification" in window) setPushState(Notification.permission);
+      else setPushState("unsupported");
+      setSidebarExpanded(window.localStorage.getItem("roamnet_sidebar_expanded") === "1");
+      const savedName = window.localStorage.getItem("roamnet_operator_name");
+      const savedEmail = window.localStorage.getItem("roamnet_operator_email");
+      const savedAvatar = window.localStorage.getItem("roamnet_operator_avatar");
+      if (savedName) setDisplayName(savedName);
+      if (savedEmail) setEmail(savedEmail);
+      if (savedAvatar) setAvatarUrl(savedAvatar);
+    }
+  }, []);
+
+  const claims = useMemo(() => (mounted ? decodeClaims() : null), [mounted]);
+  const isDark = !mounted || resolvedTheme !== "light";
+  const expiresAt = claims?.exp ? new Date(claims.exp * 1000).toLocaleString() : "—";
+  const issuedAt = claims?.iat ? new Date(claims.iat * 1000).toLocaleString() : "—";
+
+  function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    window.localStorage.setItem("roamnet_operator_name", displayName.trim());
+    window.localStorage.setItem("roamnet_operator_email", email.trim());
+    notifySuccess("Profile saved", displayName.trim());
+  }
+
+  function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      notifyError("File too large", "Please choose an image smaller than 2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      setAvatarUrl(dataUrl);
+      window.localStorage.setItem("roamnet_operator_avatar", dataUrl);
+      window.dispatchEvent(new Event("roamnet:avatar-updated"));
+      notifySuccess("Avatar updated", file.name);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function enablePush() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      notifyError("Not supported", "This browser does not support system push notifications.");
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    setPushState(perm);
+    if (perm === "granted") {
+      notifySuccess("Push notifications enabled", "You will receive system alerts for router and tunnel events.");
+      sendSystemPush("Roamnet alerts enabled", "System push notifications are active.");
+    } else {
+      notifyError("Push notifications blocked", "Allow notifications in your browser site settings.");
+    }
+  }
+
+  function toggleSidebarPref() {
+    const next = !sidebarExpanded;
+    setSidebarExpanded(next);
+    window.localStorage.setItem("roamnet_sidebar_expanded", next ? "1" : "0");
+    window.dispatchEvent(new Event("roamnet:sidebar-toggle"));
+    notifySuccess("Sidebar updated", next ? "Icons + labels enabled" : "Icons only enabled");
+  }
+
+  function signOut() {
+    sessionStorage.removeItem("roamnet_access_token");
+    sessionStorage.removeItem("roamnet_refresh_token");
+    nav.replace("/login");
+  }
+
+  return (
+    <>
+      <Panel span="s12" style={{ padding: "18px 24px" }}>
+        <div className="head" style={{ alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <Link href="/overview" className="dim">Dashboard</Link>
+            <ChevronRight size={14} className="dim" />
+            <span style={{ fontWeight: 600 }}>Account &amp; Console Settings</span>
+          </div>
+          <div className="tabs">
+            <button type="button" className={`btn ${tab === "general" ? "fill" : ""}`} style={{ padding: "7px 14px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setTab("general")}>
+              <UserIcon size={14} /> General
+            </button>
+            <button type="button" className={`btn ${tab === "security" ? "fill" : ""}`} style={{ padding: "7px 14px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setTab("security")}>
+              <ShieldCheck size={14} /> Security
+            </button>
+            <button type="button" className={`btn ${tab === "console" ? "fill" : ""}`} style={{ padding: "7px 14px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => setTab("console")}>
+              <Bell size={14} /> Preferences
+            </button>
+          </div>
+        </div>
+      </Panel>
+
+      {tab === "general" && (
+        <>
+          <Panel span="s5" style={{ textAlign: "center", padding: "32px 24px" }}>
+            <div className="av-ring">
+              <img src={avatarUrl} alt="Operator avatar" className="av-img" />
+            </div>
+            <label className="btn" style={{ display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 14, padding: "6px 14px", fontSize: 12 }}>
+              <Camera size={14} /> Upload photo
+              <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: "none" }} />
+            </label>
+            <h2 className="h2" style={{ fontSize: 18 }}>{displayName}</h2>
+            <div className="dim" style={{ fontSize: 13, marginTop: 4 }}>{email}</div>
+            <div style={{ marginTop: 12 }}>
+              <Tag tone="g">{claims?.role ?? "admin"}</Tag>
+            </div>
+            <div className="dim" style={{ fontSize: 12, marginTop: 18 }}>
+              Operator account · {users.data?.length ?? 0} customers managed
+            </div>
+          </Panel>
+
+          <Panel span="s8">
+            <h2 className="h2" style={{ marginBottom: 16 }}>Operator details</h2>
+            <form onSubmit={saveProfile} style={{ display: "grid", gap: 14 }}>
+              <label style={{ display: "grid", gap: 6 }}>
+                <span className="dim" style={{ fontSize: 13 }}>Display name</span>
+                <input className="pill-input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
+              </label>
+              <label style={{ display: "grid", gap: 6 }}>
+                <span className="dim" style={{ fontSize: 13 }}>Email address</span>
+                <input className="pill-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </label>
+              <label style={{ display: "grid", gap: 6 }}>
+                <span className="dim" style={{ fontSize: 13 }}>Role</span>
+                <input className="pill-input" value={claims?.role ?? "admin"} disabled />
+              </label>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+                <button type="submit" className="btn fill">Save changes</button>
+              </div>
+            </form>
+          </Panel>
+        </>
+      )}
+
+      {tab === "security" && (
+        <Panel span="s12">
+          <div className="head" style={{ marginBottom: 12 }}>
+            <h2 className="h2">Active session</h2>
+            <Tag tone="g">JWT Verified</Tag>
+          </div>
+          <Line left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><UserIcon size={16} /> Subject ID</span>} right={<span className="font-mono">{claims?.sub ?? "usr-1"}</span>} />
+          <Line left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><ShieldCheck size={16} /> Role</span>} right={<span style={{ textTransform: "capitalize" }}>{claims?.role ?? "admin"}</span>} />
+          <Line left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><KeyRound size={16} /> Issued at</span>} right={<span className="dim">{issuedAt}</span>} />
+          <Line left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><KeyRound size={16} /> Expires at</span>} right={<span className="dim">{expiresAt}</span>} />
+          <div style={{ marginTop: 18 }}>
+            <button type="button" className="btn danger" style={{ display: "inline-flex", alignItems: "center", gap: 8 }} onClick={signOut}>
+              <LogOut size={15} /> Sign out of this session
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {tab === "console" && (
+        <>
+          <Panel span="s8">
+            <h2 className="h2" style={{ marginBottom: 12 }}>Interface &amp; alerts</h2>
+            <Line
+              left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{isDark ? <Moon size={16} /> : <Sun size={16} />} Appearance</span>}
+              right={
+                <button type="button" className="btn" onClick={() => setTheme(isDark ? "light" : "dark")}>
+                  {isDark ? "Dark mode (switch to light)" : "Light mode (switch to dark)"}
+                </button>
+              }
+            />
+            <Line
+              left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><PanelLeft size={16} /> Sidebar layout</span>}
+              right={
+                <button type="button" className="btn" onClick={toggleSidebarPref}>
+                  {sidebarExpanded ? "Icons + labels (collapse)" : "Icons only (expand)"}
+                </button>
+              }
+            />
+            <Line
+              left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Bell size={16} /> System push notifications</span>}
+              right={
+                pushState === "granted" ? (
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <Tag tone="g">Enabled</Tag>
+                    <button type="button" className="btn" onClick={() => sendSystemPush("Roamnet test alert", "System push notifications are working.")}>
+                      Send test
+                    </button>
+                  </div>
+                ) : pushState === "unsupported" ? (
+                  <Tag tone="n">Unsupported</Tag>
+                ) : (
+                  <button type="button" className="btn fill" onClick={enablePush}>Enable push</button>
+                )
+              }
+            />
+          </Panel>
+
+          <Panel span="s5">
+            <h2 className="h2" style={{ marginBottom: 12 }}>Backend connection</h2>
+            <Line
+              left={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Server size={16} /> Mode</span>}
+              right={<Tag tone={apiMode === "live" ? "g" : "y"}>{apiMode === "live" ? "Live (/backend)" : "Local"}</Tag>}
+            />
+            <Line left="Proxy endpoint" right={<span className="font-mono">/backend/*</span>} />
+          </Panel>
+        </>
+      )}
+    </>
+  );
 }

@@ -1,32 +1,127 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import { AlertCircle, Inbox, MapPin, Search, Signal, Wifi, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Eye, MoreVertical, RefreshCw, Settings2 } from "lucide-react";
 import { useRouters } from "@/hooks/use-api";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Skeleton } from "@/components/ui/skeleton";
+import { notifyError, notifySuccess } from "@/lib/notify";
+import { DataTable, ErrorNote, Kpis, Panel, PillTabs, Tag, UsageBar, Who } from "@/components/console/ui";
+import { routerLabel, routerTone } from "@/components/console/router-dialogs";
 
-const statusVariant = (status: string) => status === "online" ? "secondary" : status === "warning" ? "outline" : "destructive";
+const FILTERS = ["All", "Online", "Attention", "Offline"] as const;
 
 export default function RoutersPage() {
-  const query = useRouters();
-  const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
-  const routers = useMemo(() => (query.data ?? []).filter((router) => (filter === "all" || router.status === filter) && `${router.name} ${router.site} ${router.address} ${router.model}`.toLowerCase().includes(search.toLowerCase())), [query.data, filter, search]);
-  const onlineCount = query.data?.filter((router) => router.status === "online").length ?? 0;
+  const nav = useRouter();
+  const { data = [], isLoading, error, refetch, isFetching } = useRouters();
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  return <div className="animate-in">
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Routers</h1><p className="mt-1 text-sm text-muted-foreground">Monitor MikroTik devices, site health and heartbeats.</p></div><Button onClick={() => toast.info("Router enrollment", { description: "Connect the provisioning API to enroll a MikroTik device." })}>Enroll router</Button></div>
-    <section className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">{[{ label: "Connected", value: `${onlineCount} / ${query.data?.length ?? "—"}`, detail: "routers online" }, { label: "Active clients", value: `${query.data?.reduce((sum, item) => sum + item.clients, 0) ?? "—"}`, detail: "across all sites" }, { label: "Needs attention", value: `${query.data?.filter((item) => item.status !== "online").length ?? "—"}`, detail: "degraded or offline" }].map((item) => <Card key={item.label} size="sm"><CardHeader><CardTitle className="text-xs text-muted-foreground">{item.label}</CardTitle></CardHeader><CardContent className="flex items-baseline gap-2"><span className="text-2xl font-semibold tracking-tight">{item.value}</span><span className="text-xs text-muted-foreground">{item.detail}</span></CardContent></Card>)}</section>
-    <div className="mb-3 flex flex-wrap items-center gap-3"><div className="relative min-w-[220px] flex-1 sm:max-w-sm"><Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search routers or sites..." className="h-9 pl-8" /></div><Tabs value={filter} onValueChange={(value) => setFilter(value ?? "all")}><TabsList><TabsTrigger value="all">All</TabsTrigger><TabsTrigger value="online">Online</TabsTrigger><TabsTrigger value="warning">Warning</TabsTrigger><TabsTrigger value="offline">Offline</TabsTrigger></TabsList></Tabs></div>
-    <Card>{query.isLoading ? <CardContent className="space-y-3 py-4">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}</CardContent> : query.isError ? <CardContent><Alert variant="destructive"><AlertCircle /><AlertTitle>Couldn’t load routers</AlertTitle><AlertDescription className="mt-1 flex items-center justify-between gap-3">Check the API connection and try again.<Button variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button></AlertDescription></Alert></CardContent> : routers.length === 0 ? <CardContent className="flex min-h-52 flex-col items-center justify-center gap-2 text-center"><Inbox className="size-6 text-muted-foreground" /><h2 className="font-medium">No routers match</h2><p className="text-sm text-muted-foreground">Change the filter or search for a different site.</p></CardContent> : <CardContent className="p-0"><Table className="min-w-[780px]"><TableHeader><TableRow className="bg-muted/50 hover:bg-muted/50"><TableHead className="pl-4">Router</TableHead><TableHead>Status</TableHead><TableHead>Model</TableHead><TableHead>Management IP</TableHead><TableHead>Clients</TableHead><TableHead>Heartbeat</TableHead></TableRow></TableHeader><TableBody>{routers.map((router) => <TableRow key={router.id}><TableCell className="pl-4"><div className="flex items-center gap-2.5"><span className="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground">{router.status === "offline" ? <WifiOff className="size-4" /> : <Wifi className="size-4" />}</span><span><span className="block font-medium">{router.name}{router.id === "rtr_chr" && <Badge variant="outline" className="ml-2">Lab</Badge>}</span><span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3" />{router.site}</span></span></div></TableCell><TableCell><Badge variant={statusVariant(router.status)} className="gap-1.5 capitalize"><span className={`size-1.5 rounded-full ${router.status === "online" ? "bg-emerald-500" : router.status === "warning" ? "bg-amber-500" : "bg-destructive"}`} />{router.status}</Badge></TableCell><TableCell>{router.model}</TableCell><TableCell className="font-mono text-xs">{router.address}</TableCell><TableCell><span className="inline-flex items-center gap-1.5"><Signal className="size-3.5 text-muted-foreground" />{router.clients}</span></TableCell><TableCell className="text-muted-foreground">{router.heartbeat}</TableCell></TableRow>)}</TableBody></Table></CardContent>}</Card>
-    <Card className="mt-4"><CardHeader className="flex-row items-start justify-between border-b"><div><CardTitle>Lab topology</CardTitle><p className="mt-1 text-sm text-muted-foreground">Private services · 10.99.0.0/16 · internal network only</p></div><Badge variant="secondary" className="gap-1.5"><span className="size-1.5 rounded-full bg-emerald-500" />Operational</Badge></CardHeader><CardContent className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-4">{[{ name: "CHR gateway", ip: "10.99.0.2" }, { name: "FreeRADIUS", ip: "10.99.3.10" }, { name: "PostgreSQL", ip: "10.99.3.11" }, { name: "API service", ip: "10.99.3.12" }].map((node) => <div key={node.name} className="rounded-lg border bg-muted/40 px-3 py-2"><p className="text-xs font-medium">{node.name}</p><p className="mt-1 font-mono text-xs text-muted-foreground">{node.ip}</p></div>)}</CardContent></Card>
-  </div>;
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = () => setOpenMenuId(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [openMenuId]);
+
+  const online = data.filter((r) => r.status === "online").length;
+  const peers = data.reduce((s, r) => s + (r.activePeers ?? r.clients ?? 0), 0);
+  const maxPeers = data.reduce((s, r) => s + (r.maxPeers ?? 0), 0);
+  const rows = filter === "All" ? data : data.filter((r) => routerLabel(r.status) === filter);
+  const up = (v?: boolean) => <Tag tone={v ? "g" : "r"}>{v ? "Up" : "Down"}</Tag>;
+
+  async function checkRouter(name: string, id: string) {
+    setOpenMenuId(null);
+    const res = await refetch();
+    const updated = res.data?.find((r) => r.id === id);
+    if (updated?.status === "online") {
+      notifySuccess(`${name} is online`, updated.heartbeat);
+    } else {
+      notifyError(`${name} is ${updated ? routerLabel(updated.status).toLowerCase() : "offline"}`, "Open details to inspect onboarding & heartbeat troubleshooting.");
+    }
+  }
+
+  return (
+    <>
+      <ErrorNote error={error} />
+      <Kpis
+        loading={isLoading}
+        items={[
+          ["Total exit nodes", data.length, `${data.length - online} not online`],
+          ["Online and eligible", online, `of ${data.length}`],
+          ["Bandwidth", `${data.reduce((s, r) => s + (r.bandwidthMbps ?? 0), 0)} Mbps`, "total"],
+          ["Peers", `${peers} / ${maxPeers}`, `${maxPeers ? Math.round((peers / maxPeers) * 100) : 0}% used`],
+        ]}
+      />
+      <Panel span="s12" style={{ overflow: "visible" }}>
+        <div className="head">
+          <PillTabs options={FILTERS} value={filter} onChange={setFilter} />
+          <button className="btn fill" onClick={() => nav.push("/routers/new")}>Add exit router</button>
+        </div>
+        <DataTable
+          loading={isLoading}
+          rows={rows}
+          rowKey={(r) => r.id}
+          text={(r) => `${r.name} ${r.site} ${r.address} ${r.model}`}
+          empty="No exit routers yet. Add one to get started."
+          columns={[
+            { header: "Router and site", cell: (r) => <Who name={r.name} sub={r.site} /> },
+            { header: "Health", cell: (r) => <Tag tone={routerTone(r.status)}>{routerLabel(r.status)}</Tag> },
+            { header: "WAN / WG", cell: (r) => <>{up(r.wanUp ?? r.status !== "offline")} {up(r.tunnelUp ?? r.status === "online")}</> },
+            { header: "Peer load", cell: (r) => <UsageBar value={r.activePeers ?? r.clients} max={r.maxPeers ?? 0} /> },
+            { header: "Bandwidth", cell: (r) => (r.bandwidthMbps ? `${r.bandwidthMbps} Mbps` : "—") },
+            { header: "CPU", cell: (r) => (r.cpuPercent != null ? `${r.cpuPercent}%` : "—") },
+            { header: "Heartbeat", cell: (r) => <span className="dim">{r.heartbeat}</span> },
+            {
+              header: "",
+              cell: (r) => (
+                <div style={{ position: "relative", display: "inline-block" }} onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="round"
+                    style={{ width: 34, height: 34 }}
+                    aria-label={`Actions for ${r.name}`}
+                    onClick={() => setOpenMenuId((cur) => (cur === r.id ? null : r.id))}
+                  >
+                    <MoreVertical size={16} />
+                  </button>
+                  {openMenuId === r.id && (
+                    <div className="pop-card" style={{ width: 200, padding: 8, top: "calc(100% + 6px)", right: 0 }}>
+                      <button
+                        type="button"
+                        className="pop-item"
+                        style={{ alignItems: "center", padding: "8px 10px" }}
+                        onClick={() => { setOpenMenuId(null); nav.push(`/routers/${encodeURIComponent(r.id)}`); }}
+                      >
+                        <Eye size={15} />
+                        <span>View details</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="pop-item"
+                        style={{ alignItems: "center", padding: "8px 10px" }}
+                        onClick={() => { setOpenMenuId(null); nav.push(`/routers/${encodeURIComponent(r.id)}`); }}
+                      >
+                        <Settings2 size={15} />
+                        <span>Configure / Provision</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="pop-item"
+                        style={{ alignItems: "center", padding: "8px 10px" }}
+                        disabled={isFetching}
+                        onClick={() => checkRouter(r.name, r.id)}
+                      >
+                        <RefreshCw size={15} />
+                        <span>{r.status === "online" ? "Check status" : "Reconnect"}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+        />
+      </Panel>
+    </>
+  );
 }
