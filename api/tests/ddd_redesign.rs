@@ -145,7 +145,9 @@ fn router_egress_eligibility_requires_online_wan_tunnel_capacity_and_fresh_heart
 }
 
 use async_trait::async_trait;
-use roamnet_api::application::ports::{Clock, RouterBootstrapGenerator, VpnProvisioner};
+use roamnet_api::application::ports::{
+    Clock, PaymentVerifier, RouterBootstrapGenerator, VpnProvisioner,
+};
 use roamnet_api::application::use_cases::connect_vpn::ConnectVpn;
 use roamnet_api::application::use_cases::generate_router_bootstrap::GenerateRouterBootstrap;
 use roamnet_api::application::use_cases::purchase_subscription::{
@@ -168,6 +170,20 @@ impl Clock for FixedClock {
 }
 
 struct StubVpn;
+
+struct StubPaymentVerifier;
+
+#[async_trait::async_trait]
+impl PaymentVerifier for StubPaymentVerifier {
+    async fn verify(
+        &self,
+        _token: &str,
+        _amount_cents: u64,
+        _currency: &str,
+    ) -> Result<String, DomainError> {
+        Ok("momo-ug-999".into())
+    }
+}
 #[async_trait]
 impl VpnProvisioner for StubVpn {
     async fn provision(&self, user_id: &UserId) -> Result<String, DomainError> {
@@ -283,12 +299,13 @@ async fn purchase_subscription_and_connect_vpn_selects_least_loaded_healthy_exit
         Arc::new(SequentialSubscriptionIdGenerator::default()),
         clock.clone(),
         events.clone(),
+        Arc::new(StubPaymentVerifier),
     );
     let sub = purchase
         .execute(PurchaseSubscriptionCommand {
             user_id: "usr-1".into(),
             plan_id: "plan-1gb".into(),
-            payment_reference: "momo-ug-999".into(),
+            payment_token: "momo-ug-999".into(),
         })
         .await
         .unwrap();

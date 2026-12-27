@@ -257,38 +257,52 @@ impl WireGuardPeerStore for PgWireGuardPeerStore {
 
 /// Minimal command boundary; tests can verify exact peer changes without
 /// requiring root privileges or an installed WireGuard interface.
+#[async_trait]
 pub trait WireGuardControl: Send + Sync {
-    fn add_peer(
+    async fn add_peer(
         &self,
         interface: &str,
         public_key: &str,
         allowed_ip: Ipv4Addr,
     ) -> Result<(), String>;
-    fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String>;
+    async fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String>;
 }
 
 pub struct SystemWireGuardControl;
 
+#[async_trait]
 impl WireGuardControl for SystemWireGuardControl {
-    fn add_peer(
+    async fn add_peer(
         &self,
         interface: &str,
         public_key: &str,
         allowed_ip: Ipv4Addr,
     ) -> Result<(), String> {
+        let interface = interface.to_owned();
+        let public_key = public_key.to_owned();
         let allowed_ip = format!("{allowed_ip}/32");
-        run_wg(&[
-            "set",
-            interface,
-            "peer",
-            public_key,
-            "allowed-ips",
-            &allowed_ip,
-        ])
+        tokio::task::spawn_blocking(move || {
+            run_wg(&[
+                "set",
+                &interface,
+                "peer",
+                &public_key,
+                "allowed-ips",
+                &allowed_ip,
+            ])
+        })
+        .await
+        .map_err(|error| format!("wg task failed: {error}"))?
     }
 
-    fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String> {
-        run_wg(&["set", interface, "peer", public_key, "remove"])
+    async fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String> {
+        let interface = interface.to_owned();
+        let public_key = public_key.to_owned();
+        tokio::task::spawn_blocking(move || {
+            run_wg(&["set", &interface, "peer", &public_key, "remove"])
+        })
+        .await
+        .map_err(|error| format!("wg task failed: {error}"))?
     }
 }
 
@@ -328,11 +342,15 @@ impl WireGuardProvisioner {
     }
 
     pub fn postgres(config: WireGuardConfig, pool: PgPool) -> Self {
-        Self::new(
-            config,
-            Arc::new(PgWireGuardPeerStore::new(pool)),
-            Arc::new(SystemWireGuardControl),
-        )
+        Self::postgres_with_control(config, pool, Arc::new(SystemWireGuardControl))
+    }
+
+    pub fn postgres_with_control(
+        config: WireGuardConfig,
+        pool: PgPool,
+        control: Arc<dyn WireGuardControl>,
+    ) -> Self {
+        Self::new(config, Arc::new(PgWireGuardPeerStore::new(pool)), control)
     }
 
     fn generate_keypair(&self) -> Result<([u8; 32], String), DomainError> {
@@ -390,11 +408,15 @@ impl VpnProvisioner for WireGuardProvisioner {
 
         // Re-applying an existing peer makes a retry repair runtime state after
         // an interface restart, while preserving the original address/key pair.
-        if let Err(error) = self.control.add_peer(
-            &self.config.interface,
-            &peer.public_key,
-            peer.assigned_address,
-        ) {
+        if let Err(error) = self
+            .control
+            .add_peer(
+                &self.config.interface,
+                &peer.public_key,
+                peer.assigned_address,
+            )
+            .await
+        {
             // Only remove the row when this call created it. If this was a
             // retry of an existing peer, keep its durable key/address intact.
             if peer.public_key == public_key {
@@ -416,6 +438,7 @@ impl VpnProvisioner for WireGuardProvisioner {
         };
         self.control
             .remove_peer(&self.config.interface, &peer.public_key)
+            .await
             .map_err(|error| {
                 DomainError::Persistence(format!("WireGuard peer removal failed: {error}"))
             })?;
@@ -515,8 +538,14 @@ mod tests {
         removes: Mutex<Vec<(String, String)>>,
     }
 
+    #[async_trait]
     impl WireGuardControl for FakeControl {
-        fn add_peer(&self, interface: &str, public_key: &str, ip: Ipv4Addr) -> Result<(), String> {
+        async fn add_peer(
+            &self,
+            interface: &str,
+            public_key: &str,
+            ip: Ipv4Addr,
+        ) -> Result<(), String> {
             self.adds
                 .lock()
                 .unwrap()
@@ -524,7 +553,7 @@ mod tests {
             Ok(())
         }
 
-        fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String> {
+        async fn remove_peer(&self, interface: &str, public_key: &str) -> Result<(), String> {
             self.removes
                 .lock()
                 .unwrap()

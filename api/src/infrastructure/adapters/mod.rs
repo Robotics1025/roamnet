@@ -4,6 +4,7 @@ pub mod in_memory;
 pub mod postgres;
 pub mod radius_provisioner;
 pub mod routeros_bootstrap;
+pub mod routeros_wireguard;
 pub mod security;
 pub mod unconfigured;
 pub mod wireguard;

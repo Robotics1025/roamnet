@@ -91,6 +91,16 @@ pub trait RefreshSessionRepository: Send + Sync {
     async fn revoke(&self, id: &str) -> Result<bool, DomainError>;
 }
 
+/// Verifies a one-time passcode delivered to a customer's phone.
+#[async_trait]
+pub trait OtpService: Send + Sync {
+    async fn request(
+        &self,
+        phone: &str,
+    ) -> Result<crate::application::ports::TokenPair, DomainError>;
+    async fn verify(&self, phone: &str, code: &str, otp_token: &str) -> Result<(), DomainError>;
+}
+
 #[async_trait]
 pub trait PlanRepository: Send + Sync {
     async fn find_by_id(&self, id: &PlanId) -> Result<Option<Plan>, DomainError>;

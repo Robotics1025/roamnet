@@ -5,6 +5,7 @@ import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_client.dart';
+import '../services/vpn_tunnel_service.dart';
 import '../widgets/uganda_telecom_badges.dart';
 
 enum _PaymentDialogStage { awaitingPin, processing, confirmed, failed }
@@ -44,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _expiryAlertsPref = true;
   final List<String> _receipts = [];
   Timer? _ticker;
+  StreamSubscription<VpnStage>? _vpnStageSub;
 
   @override
   void initState() {
@@ -51,6 +53,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadPreferences();
     _loadPlans();
     _loadNodes();
+    _vpnStageSub = VpnTunnelService.instance.stageStream.listen((stage) {
+      if (!mounted) return;
+      if (stage == VpnStage.disconnected ||
+          stage == VpnStage.denied ||
+          stage == VpnStage.noConnection) {
+        if (_vpn != null) {
+          setState(() => _vpn = null);
+        }
+      }
+    });
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && (_vpn != null || _subscription != null)) {
         setState(() {});
@@ -60,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _vpnStageSub?.cancel();
     _ticker?.cancel();
     super.dispose();
   }
@@ -149,14 +162,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _handleConnectTap() async {
     if (_vpn != null) {
-      setState(() => _vpn = null);
-      _showSnack('Disconnected from Roamnet');
+      setState(() => _connecting = true);
+      try {
+        await VpnTunnelService.instance.disconnect();
+        if (!mounted) return;
+        setState(() => _vpn = null);
+        _showSnack('Disconnected from Roamnet');
+      } catch (e) {
+        _showSnack('Disconnect failed: $e');
+      } finally {
+        if (mounted) setState(() => _connecting = false);
+      }
       return;
     }
 
     setState(() => _connecting = true);
     try {
       final info = await widget.api.connectVpn();
+      try {
+        await VpnTunnelService.instance.connect(info.wireguardConfig);
+      } catch (tunnelError) {
+        if (!mounted) return;
+        _showSnack(
+          'Tunnel error: ${tunnelError.toString().replaceFirst('Exception: ', '')}',
+        );
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _vpn = info;
@@ -168,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
           status: 'active',
         );
       });
-      _showSnack('Auto-connected via ${info.exitRouterSite}');
+      _showSnack('Connected via ${info.exitRouterSite}');
     } catch (_) {
       if (!mounted) return;
       _goToPackages();

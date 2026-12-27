@@ -235,11 +235,24 @@ async fn main() {
                     eprintln!("ROAMNET_WG_INTERFACE requires ROAMNET_DATABASE_URL");
                     std::process::exit(2);
                 };
-                Arc::new(
-                    infrastructure::adapters::wireguard::WireGuardProvisioner::postgres(
-                        wireguard, pool,
+                match infrastructure::adapters::routeros_wireguard::RouterOsWireGuardControl::from_env() {
+                    Ok(Some(routeros)) => Arc::new(
+                        infrastructure::adapters::wireguard::WireGuardProvisioner::postgres_with_control(
+                            wireguard,
+                            pool,
+                            Arc::new(routeros),
+                        ),
                     ),
-                )
+                    Ok(None) => Arc::new(
+                        infrastructure::adapters::wireguard::WireGuardProvisioner::postgres(
+                            wireguard, pool,
+                        ),
+                    ),
+                    Err(error) => {
+                        eprintln!("configuration error: {error}");
+                        std::process::exit(2);
+                    }
+                }
             }
             Ok(None) => Arc::new(UnconfiguredVpn),
             Err(error) => {

@@ -3,7 +3,8 @@
 use async_trait::async_trait;
 
 use crate::application::ports::{
-    AgentClient, AgentProvisioningCommand, AgentRevokeCommand, RadiusProvisioner, VpnProvisioner,
+    AgentClient, AgentProvisioningCommand, AgentRevokeCommand, OtpService, RadiusProvisioner,
+    VpnProvisioner,
 };
 use crate::domain::error::DomainError;
 use crate::domain::user::UserId;
@@ -55,5 +56,21 @@ impl VpnProvisioner for UnconfiguredVpn {
 
     async fn deprovision(&self, _peer_id: &str) -> Result<(), DomainError> {
         Err(missing("WireGuard"))
+    }
+}
+
+pub struct UnconfiguredOtp;
+
+#[async_trait]
+impl OtpService for UnconfiguredOtp {
+    async fn request(
+        &self,
+        _phone: &str,
+    ) -> Result<crate::application::ports::TokenPair, DomainError> {
+        Err(missing("SMS OTP delivery"))
+    }
+
+    async fn verify(&self, _phone: &str, _code: &str, _otp_token: &str) -> Result<(), DomainError> {
+        Err(missing("SMS OTP delivery"))
     }
 }
