@@ -2,7 +2,7 @@
 //! by the API (no SMS provider); production deployments must send it over SMS
 //! and use a shared replay store rather than the single-process consumed set.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -19,7 +19,7 @@ const OTP_TTL_SECS: u64 = 300;
 
 pub struct SandboxOtpService {
     key: Vec<u8>,
-    consumed: Mutex<HashSet<String>>,
+    consumed: Mutex<HashMap<String, u64>>,
 }
 
 impl SandboxOtpService {
@@ -31,7 +31,7 @@ impl SandboxOtpService {
         }
         Ok(Self {
             key,
-            consumed: Mutex::new(HashSet::new()),
+            consumed: Mutex::new(HashMap::new()),
         })
     }
 
@@ -60,12 +60,7 @@ impl OtpService for SandboxOtpService {
         })
     }
 
-    async fn verify(
-        &self,
-        phone: &str,
-        code: &str,
-        otp_token: &str,
-    ) -> Result<(), DomainError> {
+    async fn verify(&self, phone: &str, code: &str, otp_token: &str) -> Result<(), DomainError> {
         let phone = phone.trim();
         let parts: Vec<&str> = otp_token.split('|').collect();
         if parts.len() != 3 {
@@ -92,14 +87,8 @@ impl OtpService for SandboxOtpService {
             .lock()
             .map_err(|_| DomainError::Persistence("OTP replay cache unavailable".into()))?;
         let now = now_secs();
-        consumed.retain(|entry| {
-            entry
-                .rsplit_once('|')
-                .and_then(|(_, token)| token.split('|').nth(1))
-                .and_then(|exp| exp.parse::<u64>().ok())
-                .is_some_and(|exp| exp >= now)
-        });
-        if !consumed.insert(replay_key) {
+        consumed.retain(|_, exp| *exp >= now);
+        if consumed.insert(replay_key, expires_at).is_some() {
             return Err(DomainError::InvalidCredentials);
         }
         Ok(())
@@ -117,7 +106,10 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    a.iter().zip(b.iter()).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.iter()
+        .zip(b.iter())
+        .fold(0_u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -149,15 +141,24 @@ mod tests {
         let service = SandboxOtpService::new(&"ef".repeat(32)).unwrap();
         let issued = service.request("+256700123456").await.unwrap();
         assert_eq!(issued.code.len(), 6);
-        assert!(service
-            .verify("+256700123456", &issued.code, &issued.otp_token)
-            .await
-            .is_ok());
-        assert!(service
-            .verify("+256700123456", &issued.code, &issued.otp_token)
-            .await
-            .is_err());
-        assert!(service.verify("700123456", "000000", &issued.otp_token).await.is_err());
+        assert!(
+            service
+                .verify("+256700123456", &issued.code, &issued.otp_token)
+                .await
+                .is_ok()
+        );
+        assert!(
+            service
+                .verify("+256700123456", &issued.code, &issued.otp_token)
+                .await
+                .is_err()
+        );
+        assert!(
+            service
+                .verify("700123456", "000000", &issued.otp_token)
+                .await
+                .is_err()
+        );
         assert!(service.request("12345").await.is_err());
     }
 }

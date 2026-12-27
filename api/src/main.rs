@@ -7,9 +7,10 @@ mod interfaces;
 
 use application::ports::{
     AgentClient, CredentialRepository, EventPublisher, IdGenerator, PaymentRepository,
-    PlanRepository, RadiusProvisioner, RefreshSessionRepository, RouterBootstrapGenerator,
-    RouterHeartbeatRepository, SessionDisconnecter, SessionQueryPort, SessionRepository,
-    SubscriptionRepository, TokenService, UseCases, UserRepository, VpnProvisioner,
+    PaymentVerifier, PlanRepository, RadiusProvisioner, RefreshSessionRepository,
+    RouterBootstrapGenerator, RouterHeartbeatRepository, SessionDisconnecter, SessionQueryPort,
+    SessionRepository, SubscriptionRepository, TokenService, UseCases, UserRepository,
+    VpnProvisioner,
 };
 use application::use_cases::authenticate::{Authenticate, RefreshAuthentication};
 use application::use_cases::connect_vpn::ConnectVpn;
@@ -36,11 +37,12 @@ use infrastructure::adapters::in_memory::{
     RecordingEventPublisher, SequentialIdGenerator, SequentialPaymentIdGenerator,
     SequentialSubscriptionIdGenerator, SystemClock,
 };
+use infrastructure::adapters::payments::SandboxPaymentVerifier;
 use infrastructure::adapters::radius_provisioner::{PgRadiusMembershipStore, SqlRadiusProvisioner};
 use infrastructure::adapters::routeros_bootstrap::RouterOsBootstrapGenerator;
 use infrastructure::adapters::security::{Argon2PasswordHasher, JwtTokenService};
 use infrastructure::adapters::unconfigured::{
-    UnconfiguredAgent, UnconfiguredRadius, UnconfiguredVpn,
+    UnconfiguredAgent, UnconfiguredPaymentVerifier, UnconfiguredRadius, UnconfiguredVpn,
 };
 use interfaces::http::{AppState, build_router};
 use std::sync::Arc;
@@ -277,6 +279,40 @@ async fn main() {
                 .unwrap_or_else(|_| "<HUB_WIREGUARD_PUBLIC_KEY>".to_string()),
         ));
 
+    let (payment_verifier, sandbox_payment_verifier): (
+        Arc<dyn PaymentVerifier>,
+        Option<Arc<SandboxPaymentVerifier>>,
+    ) = {
+        let secret = match std::env::var("ROAMNET_PAYMENT_VERIFICATION_SECRET_FILE") {
+            Ok(path) => Some(
+                std::fs::read_to_string(path)
+                    .unwrap_or_else(|_| {
+                        eprintln!(
+                            "configuration error: cannot read ROAMNET_PAYMENT_VERIFICATION_SECRET_FILE"
+                        );
+                        std::process::exit(2);
+                    })
+                    .trim()
+                    .to_owned(),
+            ),
+            Err(_) => std::env::var("ROAMNET_PAYMENT_VERIFICATION_SECRET")
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+        };
+        if let Some(secret) = secret {
+            let verifier = Arc::new(
+                SandboxPaymentVerifier::new(&secret).unwrap_or_else(|error| {
+                    eprintln!("configuration error: {error}");
+                    std::process::exit(2);
+                }),
+            );
+            (verifier.clone(), Some(verifier))
+        } else {
+            (Arc::new(UnconfiguredPaymentVerifier), None)
+        }
+    };
+
     let payment_ids = Arc::new(SequentialPaymentIdGenerator::default());
     let subscription_ids = Arc::new(SequentialSubscriptionIdGenerator::default());
 
@@ -326,6 +362,7 @@ async fn main() {
                 subscription_ids,
                 clock.clone(),
                 events.clone(),
+                payment_verifier,
             )),
             record_payment: Arc::new(RecordPayment::new(
                 payments.clone(),
@@ -378,6 +415,7 @@ async fn main() {
         max_body_bytes: config.max_body_bytes,
         request_timeout_secs: config.request_timeout_secs,
         rate_limit_per_minute: config.rate_limit_per_minute,
+        sandbox_payment_verifier,
     });
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr)

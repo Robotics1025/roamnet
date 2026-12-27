@@ -33,8 +33,8 @@ use crate::interfaces::http::dto::{
     PurchaseSubscriptionRequest, PurchaseSubscriptionResponse, RecordPaymentRequest,
     RecordPaymentResponse, RefreshTokenRequest, RegisterRouterRequest, RegisterUserRequest,
     RegisteredUserResponse, RouterBootstrapResponse, RouterHeartbeatResponse, RouterResponse,
-    SessionPageResponse, SessionResponse, TokenResponse, UpdatePlanRequest, UsageCountersResponse,
-    UserResponse,
+    SandboxMomoChargeRequest, SandboxMomoChargeResponse, SessionPageResponse, SessionResponse,
+    TokenResponse, UpdatePlanRequest, UsageCountersResponse, UserResponse,
 };
 
 #[derive(Clone)]
@@ -46,6 +46,8 @@ pub struct AppState {
     pub max_body_bytes: usize,
     pub request_timeout_secs: u64,
     pub rate_limit_per_minute: u32,
+    pub sandbox_payment_verifier:
+        Option<Arc<crate::infrastructure::adapters::payments::SandboxPaymentVerifier>>,
 }
 
 type ApiResult<T> = Result<Json<T>, (StatusCode, Json<ApiError>)>;
@@ -386,7 +388,7 @@ async fn purchase_subscription(
         .execute(PurchaseSubscriptionCommand {
             user_id,
             plan_id: req.plan_id,
-            payment_reference: req.payment_reference,
+            payment_token: req.payment_token,
         })
         .await
         .map_err(map_error)?;
@@ -397,6 +399,24 @@ async fn purchase_subscription(
         remaining_bytes: sub.remaining_bytes(),
         expires_at: sub.expires_at(),
         status: sub.status().as_str().to_string(),
+    }))
+}
+
+async fn sandbox_momo_charge(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<SandboxMomoChargeRequest>,
+) -> ApiResult<SandboxMomoChargeResponse> {
+    let verifier = state.sandbox_payment_verifier.as_ref().ok_or_else(|| {
+        map_error(DomainError::NotConfigured(
+            "sandbox Mobile Money is not enabled".into(),
+        ))
+    })?;
+    let (reference, payment_token) = verifier
+        .charge(&req.phone, req.amount_cents, &req.currency)
+        .map_err(map_error)?;
+    Ok(Json(SandboxMomoChargeResponse {
+        reference,
+        payment_token,
     }))
 }
 
@@ -1320,6 +1340,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             axum::routing::put(update_plan).delete(delete_plan),
         )
         .route("/subscriptions/purchase", post(purchase_subscription))
+        .route("/sandbox/momo/charge", post(sandbox_momo_charge))
         .route("/payments", get(list_payments).post(record_payment))
         .route("/network-access", post(provision_network_access))
         .route("/vpn", post(provision_vpn))

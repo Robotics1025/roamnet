@@ -50,7 +50,10 @@ impl SandboxPaymentVerifier {
         rand::rngs::OsRng.fill_bytes(&mut suffix);
         let reference = format!("MOMO-SBX-{}", hex_encode(&suffix));
         let signature = self.sign(&reference, amount_cents, currency, phone.trim());
-        Ok((reference.clone(), format!("{reference}|{}|{signature}", phone.trim())))
+        Ok((
+            reference.clone(),
+            format!("{reference}|{}|{signature}", phone.trim()),
+        ))
     }
 }
 
@@ -64,7 +67,9 @@ impl PaymentVerifier for SandboxPaymentVerifier {
     ) -> Result<String, DomainError> {
         let parts: Vec<&str> = token.split('|').collect();
         if parts.len() != 3 {
-            return Err(DomainError::InvalidPayment("malformed payment token".into()));
+            return Err(DomainError::InvalidPayment(
+                "malformed payment token".into(),
+            ));
         }
         let (reference, phone, provided) = (parts[0], parts[1], parts[2]);
         if reference.is_empty() || !reference.starts_with("MOMO-SBX-") || phone.is_empty() {
@@ -72,7 +77,9 @@ impl PaymentVerifier for SandboxPaymentVerifier {
         }
         let expected = self.sign(reference, amount_cents, currency, phone);
         if !constant_time_eq(provided.as_bytes(), expected.as_bytes()) {
-            return Err(DomainError::InvalidPayment("payment signature mismatch".into()));
+            return Err(DomainError::InvalidPayment(
+                "payment signature mismatch".into(),
+            ));
         }
         Ok(reference.to_string())
     }
@@ -82,7 +89,10 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    a.iter().zip(b.iter()).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.iter()
+        .zip(b.iter())
+        .fold(0_u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -117,9 +127,11 @@ mod tests {
         assert_eq!(verifier.verify(&token, 100_000, "UGX").await, Ok(reference));
         assert!(verifier.verify(&token, 200_000, "UGX").await.is_err());
         assert!(verifier.verify(&token, 100_000, "KES").await.is_err());
-        assert!(verifier
-            .verify("MOMO-SBX-abc|+256700000000|bad", 100_000, "UGX")
-            .await
-            .is_err());
+        assert!(
+            verifier
+                .verify("MOMO-SBX-abc|+256700000000|bad", 100_000, "UGX")
+                .await
+                .is_err()
+        );
     }
 }

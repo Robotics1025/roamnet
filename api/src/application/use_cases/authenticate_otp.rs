@@ -6,11 +6,11 @@ use std::sync::Arc;
 use rand::RngCore;
 
 use crate::application::ports::{
-    CredentialRepository, EventPublisher, IdGenerator, PasswordHasher, UserRepository,
+    CredentialRepository, EventPublisher, IdGenerator, OtpService, PasswordHasher,
 };
 use crate::domain::error::DomainError;
 use crate::domain::events::DomainEvent;
-use crate::domain::user::{Email, PasswordCredential, User, UserId, UserRole};
+use crate::domain::user::{Email, PasswordCredential, User, UserRole};
 
 #[derive(Debug, Clone)]
 pub struct AuthenticateOtpCommand {
@@ -38,6 +38,7 @@ pub struct AuthenticateOtp {
     password_hasher: Arc<dyn PasswordHasher>,
     tokens: Arc<dyn crate::application::ports::TokenService>,
     sessions: Arc<dyn crate::application::ports::RefreshSessionRepository>,
+    otp: Arc<dyn OtpService>,
     ids: Arc<dyn IdGenerator>,
     events: Arc<dyn EventPublisher>,
 }
@@ -50,6 +51,7 @@ impl AuthenticateOtp {
         password_hasher: Arc<dyn PasswordHasher>,
         tokens: Arc<dyn crate::application::ports::TokenService>,
         sessions: Arc<dyn crate::application::ports::RefreshSessionRepository>,
+        otp: Arc<dyn OtpService>,
         ids: Arc<dyn IdGenerator>,
         events: Arc<dyn EventPublisher>,
     ) -> Self {
@@ -59,14 +61,21 @@ impl AuthenticateOtp {
             password_hasher,
             tokens,
             sessions,
+            otp,
             ids,
             events,
         }
     }
 
-    pub async fn execute(&self, cmd: AuthenticateOtpCommand) -> Result<crate::application::ports::TokenPair, DomainError> {
+    pub async fn execute(
+        &self,
+        cmd: AuthenticateOtpCommand,
+    ) -> Result<crate::application::ports::TokenPair, DomainError> {
         let phone = cmd.phone.trim().to_owned();
         let email = Email::new(&phone_to_email(&phone)?)?;
+        self.otp
+            .verify(&phone, cmd.code.trim(), cmd.otp_token.trim())
+            .await?;
 
         let user_id = match self.users.find_by_email(&email).await? {
             Some(user) => user.id().clone(),
@@ -98,7 +107,10 @@ impl AuthenticateOtp {
             }
         };
 
-        let issued = self.tokens.issue(&user_id, crate::domain::user::UserRole::Customer).await?;
+        let issued = self
+            .tokens
+            .issue(&user_id, crate::domain::user::UserRole::Customer)
+            .await?;
         self.sessions.insert(&issued.refresh_session).await?;
         Ok(issued.pair)
     }
