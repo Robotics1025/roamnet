@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::application::ports::{
-    Clock, EventPublisher, PaymentIdGenerator, PaymentRepository, PlanRepository,
+    Clock, EventPublisher, PaymentIdGenerator, PaymentRepository, PaymentVerifier, PlanRepository,
     SubscriptionIdGenerator, SubscriptionRepository, UserRepository,
 };
 use crate::domain::billing::payment::Payment;
@@ -18,7 +18,7 @@ use crate::domain::user::UserId;
 pub struct PurchaseSubscriptionCommand {
     pub user_id: String,
     pub plan_id: String,
-    pub payment_reference: String,
+    pub payment_token: String,
 }
 
 pub struct PurchaseSubscription {
@@ -30,6 +30,7 @@ pub struct PurchaseSubscription {
     subscription_ids: Arc<dyn SubscriptionIdGenerator>,
     clock: Arc<dyn Clock>,
     events: Arc<dyn EventPublisher>,
+    payment_verifier: Arc<dyn PaymentVerifier>,
 }
 
 impl PurchaseSubscription {
@@ -43,6 +44,7 @@ impl PurchaseSubscription {
         subscription_ids: Arc<dyn SubscriptionIdGenerator>,
         clock: Arc<dyn Clock>,
         events: Arc<dyn EventPublisher>,
+        payment_verifier: Arc<dyn PaymentVerifier>,
     ) -> Self {
         Self {
             users,
@@ -53,6 +55,7 @@ impl PurchaseSubscription {
             subscription_ids,
             clock,
             events,
+            payment_verifier,
         }
     }
 
@@ -60,20 +63,11 @@ impl PurchaseSubscription {
         &self,
         cmd: PurchaseSubscriptionCommand,
     ) -> Result<Subscription, DomainError> {
-        let reference = cmd.payment_reference.trim().to_string();
-        if reference.is_empty() {
+        let token = cmd.payment_token.trim();
+        if token.is_empty() {
             return Err(DomainError::InvalidPayment(
-                "payment reference cannot be empty".to_string(),
+                "payment token cannot be empty".to_string(),
             ));
-        }
-
-        // Idempotent replay by payment reference.
-        if let Some(existing) = self
-            .subscriptions
-            .find_by_payment_reference(&reference)
-            .await?
-        {
-            return Ok(existing);
         }
 
         let user_id = UserId::new(&cmd.user_id);
@@ -92,6 +86,20 @@ impl PurchaseSubscription {
 
         if !plan.is_active() {
             return Err(DomainError::PlanInactive(cmd.plan_id));
+        }
+
+        let reference = self
+            .payment_verifier
+            .verify(token, plan.price_cents(), plan.currency())
+            .await?;
+
+        // Idempotent replay by verified payment reference.
+        if let Some(existing) = self
+            .subscriptions
+            .find_by_payment_reference(&reference)
+            .await?
+        {
+            return Ok(existing);
         }
 
         let now = self.clock.now();

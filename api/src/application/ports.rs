@@ -91,6 +91,33 @@ pub trait RefreshSessionRepository: Send + Sync {
     async fn revoke(&self, id: &str) -> Result<bool, DomainError>;
 }
 
+/// One-time passcode issued by an OTP provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuedOtp {
+    pub phone: String,
+    pub code: String,
+    pub expires_at: u64,
+    pub otp_token: String,
+}
+
+/// Verifies a one-time passcode delivered to a customer's phone.
+#[async_trait]
+pub trait OtpService: Send + Sync {
+    async fn request(&self, phone: &str) -> Result<IssuedOtp, DomainError>;
+    async fn verify(&self, phone: &str, code: &str, otp_token: &str) -> Result<(), DomainError>;
+}
+
+/// Verifies a server-signed or provider-confirmed payment token before activating a subscription.
+#[async_trait]
+pub trait PaymentVerifier: Send + Sync {
+    async fn verify(
+        &self,
+        token: &str,
+        amount_cents: u64,
+        currency: &str,
+    ) -> Result<String, DomainError>;
+}
+
 #[async_trait]
 pub trait PlanRepository: Send + Sync {
     async fn find_by_id(&self, id: &PlanId) -> Result<Option<Plan>, DomainError>;

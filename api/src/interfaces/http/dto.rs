@@ -100,7 +100,21 @@ pub struct UpdatePlanRequest {
 pub struct PurchaseSubscriptionRequest {
     pub user_id: Option<String>,
     pub plan_id: String,
-    pub payment_reference: String,
+    #[serde(alias = "payment_reference")]
+    pub payment_token: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SandboxMomoChargeRequest {
+    pub phone: String,
+    pub amount_cents: u64,
+    pub currency: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SandboxMomoChargeResponse {
+    pub reference: String,
+    pub payment_token: String,
 }
 
 #[derive(Debug, Serialize)]

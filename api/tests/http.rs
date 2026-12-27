@@ -38,6 +38,7 @@ use roamnet_api::infrastructure::adapters::in_memory::{
     SequentialIdGenerator, SequentialPaymentIdGenerator, SequentialSubscriptionIdGenerator,
     SystemClock,
 };
+use roamnet_api::infrastructure::adapters::payments::SandboxPaymentVerifier;
 use roamnet_api::infrastructure::adapters::security::{Argon2PasswordHasher, JwtTokenService};
 use roamnet_api::interfaces::http::{AppState, build_router};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -78,6 +79,8 @@ impl VpnProvisioner for StubVpn {
 }
 
 async fn spawn_server(agent_api_key: Option<&str>) -> (std::net::SocketAddr, String, String) {
+    let sandbox_verifier =
+        Arc::new(SandboxPaymentVerifier::new(&"cd".repeat(32)).expect("valid sandbox key"));
     let users: Arc<dyn UserRepository> = Arc::new(InMemoryUserRepository::default());
     let credentials: Arc<dyn CredentialRepository> =
         Arc::new(InMemoryCredentialRepository::default());
@@ -202,6 +205,7 @@ async fn spawn_server(agent_api_key: Option<&str>) -> (std::net::SocketAddr, Str
                 Arc::new(SequentialSubscriptionIdGenerator::default()),
                 clock.clone(),
                 events.clone(),
+                sandbox_verifier.clone(),
             )),
             record_payment: Arc::new(RecordPayment::new(
                 payments.clone(),
@@ -263,6 +267,7 @@ async fn spawn_server(agent_api_key: Option<&str>) -> (std::net::SocketAddr, Str
         max_body_bytes: 65_536,
         request_timeout_secs: 5,
         rate_limit_per_minute: 120,
+        sandbox_payment_verifier: Some(sandbox_verifier),
     });
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -399,16 +404,39 @@ async fn http_routes_cover_billing_and_agent_heartbeat() {
     .await;
     assert_eq!(status, 200);
     assert!(body.contains("Night Pass"));
+    let (status, charge_body) = http(
+        addr,
+        "POST",
+        "/sandbox/momo/charge",
+        &[],
+        Some(r#"{"phone":"+256700000000","amount_cents":1800,"currency":"UGX"}"#),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let charge: serde_json::Value = serde_json::from_str(&charge_body).unwrap();
+    let token = charge["payment_token"].as_str().unwrap();
+
     let (status, body) = http(
         addr,
         "POST",
         "/subscriptions/purchase",
         &customer,
-        Some(r#"{"plan_id":"plan-1","payment_reference":"momo-tx-001"}"#),
+        Some(&serde_json::json!({"plan_id": "plan-1", "payment_token": token}).to_string()),
     )
     .await;
     assert_eq!(status, 200);
     assert!(body.contains("sub-1"));
+
+    // Forged payment tokens are rejected by the server-side verifier.
+    let (status, _) = http(
+        addr,
+        "POST",
+        "/subscriptions/purchase",
+        &customer,
+        Some(r#"{"plan_id":"plan-1","payment_token":"MOMO-SBX-fake|+256700000000|deadbeef"}"#),
+    )
+    .await;
+    assert_eq!(status, 400);
 
     let (status, body) = http(
         addr,

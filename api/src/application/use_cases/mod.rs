@@ -1,4 +1,5 @@
 pub mod authenticate;
+pub mod authenticate_otp;
 pub mod connect_vpn;
 pub mod create_plan;
 pub mod disconnect_session;
